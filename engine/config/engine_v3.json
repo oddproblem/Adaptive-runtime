@@ -1,0 +1,34 @@
+{
+  "_comment": "V3 engine config. Paths are relative to engine/. Run as root in WSL/Linux.",
+  "api": "http://127.0.0.1:8080",
+  "model": "models/v3/regressor.json",
+  "scaler": "models/v3/scaler_regressor.json",
+  "normalization": "models/v3/normalization.json",
+  "probe_src": "h1",
+  "probe_dst": "h2",
+  "fifo": "/tmp/tshark_stream",
+  "results_dir": "results/run",
+  "duration_s": 300,
+  "telemetry_period_s": 2.0,
+  "warmup_sweeps": 5,
+  "tournament_period_s": 90,
+  "trigger_cooldown_s": 15,
+  "trigger_loss": 0.03,
+  "trigger_util": 0.85,
+  "trigger_rtt_factor": 2.0,
+
+  "cost_weights": { "Wd": 1.0, "Wl": 1.0, "Wb": 1.0, "Wh": 0.3 },
+  "goodness_weights": { "W_hops": -0.5, "W_bw": 1.0, "W_latency": -1.0, "W_tp": 1.0 },
+
+  "decision": {
+    "w_eta": 0.40, "w_ci": 0.35, "w_g": 0.25,
+    "ci_scale": 0.05, "g_scale": 1.0,
+    "threshold": 0.70, "alpha": 0.05, "dwell_s": 30,
+    "loss_budget": 0.03, "rtt_budget_ms": 150
+  },
+
+  "probe": {
+    "frames": 10, "blocks": 5, "pings": 8,
+    "ping_interval_ms": 20, "block_tail_ms": 250, "settle_ms": 60
+  }
+}

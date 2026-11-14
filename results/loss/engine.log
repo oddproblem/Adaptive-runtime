@@ -1,0 +1,107 @@
+[   0.0s] topology: 6 switches, 9 links, 3 user hosts, 6 monitor hosts
+[   0.1s] XGBoost W_link regressor loaded (models/v3/regressor.json)
+[   0.5s] warm-up: 5 telemetry sweeps on the idle network
+[   3.0s]   link s1-s2 delay=2.18ms loss=0 cap=10Mb/s W_link=0.000431
+[   3.0s]   link s1-s3 delay=5.18ms loss=0 cap=100Mb/s W_link=0.00424
+[   3.0s]   link s1-s4 delay=7.22ms loss=0 cap=100Mb/s W_link=0.00424
+[   3.0s]   link s2-s3 delay=3.17ms loss=0 cap=50Mb/s W_link=0
+[   3.0s]   link s2-s6 delay=2.17ms loss=0 cap=10Mb/s W_link=0.000431
+[   3.0s]   link s3-s5 delay=4.2ms loss=0 cap=50Mb/s W_link=0
+[   3.0s]   link s3-s6 delay=5.16ms loss=0 cap=100Mb/s W_link=0.00424
+[   3.0s]   link s4-s5 delay=7.18ms loss=0 cap=100Mb/s W_link=0.00424
+[   3.0s]   link s5-s6 delay=7.16ms loss=0 cap=100Mb/s W_link=0.00424
+[   3.2s] baseline Dijkstra routing installed; h1->h2 path s1-s2-s6
+[  42.3s] === tournament #1 (trigger: link s1-s2 loss 0.0653) ===
+[  42.3s]   Dijkstra path s1-s2-s6  J=12.19  (0.0107 ms)
+[  42.3s]         A* path s1-s3-s6  J=-2.603  (0.0141 ms)
+[  42.3s]        ACO path s1-s3-s6  J=-2.603  (0.823 ms)
+[  42.3s]         GA path s1-s3-s6  J=-2.603  (2.39 ms)
+[  42.3s]   probing 2 arms x 10 frames x 5 blocks x 8 pings
+[  44.5s]   round 1 [inc] Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=1.03572 (~10.8572 ms)
+[  45.6s]   round 1 A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31137 (~20.482 ms)
+[  46.6s]   round 2 A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31204 (~20.5137 ms)
+[  48.8s]   round 2 [inc] Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.931203 (~8.53499 ms)
+[  51.1s]   round 3 [inc] Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.991327 (~9.80227 ms)
+[  52.1s]   round 3 A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31042 (~20.4372 ms)
+[  53.1s]   round 4 A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31072 (~20.4514 ms)
+[  55.4s]   round 4 [inc] Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.960163 (~9.12353 ms)
+[  57.6s]   round 5 [inc] Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.935418 (~8.61822 ms)
+[  58.6s]   round 5 A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31014 (~20.424 ms)
+[  59.6s]   round 6 A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31054 (~20.4426 ms)
+[  61.6s]   round 6 [inc] Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.934201 (~8.59412 ms)
+[  63.9s]   round 7 [inc] Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.929951 (~8.51043 ms)
+[  64.9s]   round 7 A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31042 (~20.4373 ms)
+[  65.9s]   round 8 A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31128 (~20.4778 ms)
+[  68.2s]   round 8 [inc] Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.92997 (~8.5108 ms)
+[  70.4s]   round 9 [inc] Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.92923 (~8.4963 ms)
+[  71.4s]   round 9 A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31233 (~20.5272 ms)
+[  72.4s]   round 10 A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31093 (~20.4611 ms)
+[  74.7s]   round 10 [inc] Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.92735 (~8.4596 ms)
+[  74.7s]   arm [inc] Dijkstra [s1-s2-s6] RTT=9.204ms delivered=294/400 TTL-hops=3 BW=4.563Mb/s G=-1.384
+[  74.7s]   arm A*+ACO+GA [s1-s3-s6] RTT=20.47ms delivered=400/400 TTL-hops=3 BW=98.99Mb/s G=4.645
+[  74.7s]   omnibus RM-ANOVA: F(1,9)=995.5 p=1.584e-10 eta2p=0.991
+[  74.7s]   A*+ACO+GA vs incumbent: F(1,9)=995.5 p=1.584e-10 p_holm=1.584e-10 eta2p=0.991 RTT ratio=2.294 CI[2.161,2.435] dG=6.029 constraint=repair -> C=0.9964 PASS
+[  74.8s]   decision: HOT-SWAP Dijkstra [s1-s2-s6] -> A* [s1-s3-s6]  C=0.996
+[  93.2s] === tournament #2 (trigger: periodic) ===
+[  93.3s]   Dijkstra path s1-s2-s6  J=0.4737  (0.0277 ms)
+[  93.3s]         A* path s1-s3-s6  J=-2.576  (0.0288 ms)
+[  93.3s]        ACO path s1-s3-s6  J=-2.576  (2.04 ms)
+[  93.3s]         GA path s1-s3-s6  J=-2.576  (3.38 ms)
+[  93.3s]   probing 2 arms x 10 frames x 5 blocks x 8 pings
+[  94.3s]   round 1 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31038 (~20.4351 ms)
+[  96.5s]   round 1 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.928978 (~8.49137 ms)
+[  98.8s]   round 2 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.929044 (~8.49266 ms)
+[  99.8s]   round 2 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.30978 (~20.4073 ms)
+[ 100.8s]   round 3 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31296 (~20.5571 ms)
+[ 103.0s]   round 3 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.928197 (~8.47612 ms)
+[ 105.0s]   round 4 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.929454 (~8.50069 ms)
+[ 106.0s]   round 4 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31202 (~20.5126 ms)
+[ 107.0s]   round 5 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31268 (~20.5438 ms)
+[ 109.0s]   round 5 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.924835 (~8.41075 ms)
+[ 111.3s]   round 6 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.923493 (~8.38481 ms)
+[ 112.3s]   round 6 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31464 (~20.6369 ms)
+[ 113.3s]   round 7 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31237 (~20.529 ms)
+[ 115.5s]   round 7 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.924922 (~8.41244 ms)
+[ 117.8s]   round 8 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.928439 (~8.48085 ms)
+[ 118.8s]   round 8 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31292 (~20.555 ms)
+[ 119.8s]   round 9 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31002 (~20.4182 ms)
+[ 122.0s]   round 9 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.925397 (~8.42165 ms)
+[ 124.3s]   round 10 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.927007 (~8.45292 ms)
+[ 125.3s]   round 10 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31347 (~20.581 ms)
+[ 125.3s]   arm [inc] A*+ACO+GA [s1-s3-s6] RTT=20.53ms delivered=400/400 TTL-hops=3 BW=90.77Mb/s G=4.085
+[ 125.3s]   arm Dijkstra [s1-s2-s6] RTT=8.458ms delivered=281/400 TTL-hops=3 BW=9.986Mb/s G=-1.054
+[ 125.3s]   omnibus RM-ANOVA: F(1,9)=1.462e+05 p=2.914e-20 eta2p=0.9999
+[ 125.3s]   Dijkstra vs incumbent: F(1,9)=1.462e+05 p=2.914e-20 p_holm=2.914e-20 eta2p=0.9999 RTT ratio=0.412 CI[0.4098,0.4141] dG=-5.139 constraint=violates -> C=-0.2
+[ 125.3s]   decision: keep A* (no challenger passed)
+[ 183.3s] === tournament #3 (trigger: periodic) ===
+[ 183.3s]   Dijkstra path s1-s2-s6  J=0.3643  (0.0232 ms)
+[ 183.3s]         A* path s1-s3-s6  J=-2.578  (0.0341 ms)
+[ 183.3s]        ACO path s1-s3-s6  J=-2.578  (1.19 ms)
+[ 183.3s]         GA path s1-s3-s6  J=-2.578  (2.36 ms)
+[ 183.3s]   probing 2 arms x 10 frames x 5 blocks x 8 pings
+[ 184.3s]   round 1 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31334 (~20.5752 ms)
+[ 186.6s]   round 1 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.927561 (~8.46372 ms)
+[ 188.6s]   round 2 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.925314 (~8.42004 ms)
+[ 189.6s]   round 2 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31079 (~20.4545 ms)
+[ 190.6s]   round 3 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31001 (~20.4181 ms)
+[ 192.8s]   round 3 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.92761 (~8.46467 ms)
+[ 194.8s]   round 4 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.928691 (~8.48577 ms)
+[ 195.8s]   round 4 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31061 (~20.4458 ms)
+[ 196.8s]   round 5 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31239 (~20.53 ms)
+[ 199.1s]   round 5 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.925498 (~8.42361 ms)
+[ 201.4s]   round 6 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.930669 (~8.5245 ms)
+[ 202.4s]   round 6 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31026 (~20.4298 ms)
+[ 203.4s]   round 7 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31091 (~20.46 ms)
+[ 205.6s]   round 7 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.928867 (~8.4892 ms)
+[ 207.6s]   round 8 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.927224 (~8.45716 ms)
+[ 208.6s]   round 8 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31115 (~20.4715 ms)
+[ 209.6s]   round 9 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.30846 (~20.3449 ms)
+[ 211.9s]   round 9 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.924302 (~8.40043 ms)
+[ 214.1s]   round 10 Dijkstra [s1-s2-s6] valid_blocks=5/5 frame_log10=0.92955 (~8.50257 ms)
+[ 215.1s]   round 10 [inc] A*+ACO+GA [s1-s3-s6] valid_blocks=5/5 frame_log10=1.31154 (~20.4897 ms)
+[ 215.1s]   arm [inc] A*+ACO+GA [s1-s3-s6] RTT=20.46ms delivered=400/400 TTL-hops=3 BW=90.75Mb/s G=4.086
+[ 215.1s]   arm Dijkstra [s1-s2-s6] RTT=8.46ms delivered=291/400 TTL-hops=3 BW=9.986Mb/s G=-1.045
+[ 215.1s]   omnibus RM-ANOVA: F(1,9)=2.971e+05 p=1.199e-21 eta2p=1
+[ 215.1s]   Dijkstra vs incumbent: F(1,9)=2.971e+05 p=1.199e-21 p_holm=1.199e-21 eta2p=1 RTT ratio=0.4136 CI[0.4121,0.4151] dG=-5.131 constraint=violates -> C=-0.2
+[ 215.1s]   decision: keep A* (no challenger passed)
+[ 240.3s] finished: 3 tournaments, 1 swaps

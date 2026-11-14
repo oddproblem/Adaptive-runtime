@@ -1,0 +1,558 @@
+{
+  "1": [
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.1,nw_dst=10.0.1.2",
+      "actions": "output:3"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1403,
+      "byte_count": 137494,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.2,nw_dst=10.0.1.1",
+      "actions": "output:2"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.1,nw_dst=10.0.1.3",
+      "actions": "output:4"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.3,nw_dst=10.0.1.1",
+      "actions": "output:2"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.1,nw_dst=10.0.1.4",
+      "actions": "output:5"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.4,nw_dst=10.0.1.1",
+      "actions": "output:2"
+    },
+    {
+      "cookie": 48,
+      "packet_count": 264957,
+      "byte_count": 439038798,
+      "priority": 150,
+      "match": "ip,nw_src=10.0.0.1,nw_dst=10.0.0.2",
+      "actions": "dec_ttl,output:4"
+    },
+    {
+      "cookie": 48,
+      "packet_count": 11563,
+      "byte_count": 840246,
+      "priority": 150,
+      "match": "ip,nw_src=10.0.0.2,nw_dst=10.0.0.1",
+      "actions": "dec_ttl,output:1"
+    },
+    {
+      "cookie": 48,
+      "packet_count": 6679,
+      "byte_count": 26808326,
+      "priority": 150,
+      "match": "ip,nw_src=10.0.0.1,nw_dst=10.0.0.3",
+      "actions": "dec_ttl,output:4"
+    },
+    {
+      "cookie": 48,
+      "packet_count": 6631,
+      "byte_count": 458758,
+      "priority": 150,
+      "match": "ip,nw_src=10.0.0.3,nw_dst=10.0.0.1",
+      "actions": "dec_ttl,output:1"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 5023,
+      "byte_count": 338158,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.1",
+      "actions": "dec_ttl,output:1"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 43887,
+      "byte_count": 69876438,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.2",
+      "actions": "dec_ttl,output:3"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 1563,
+      "byte_count": 8885243,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.3",
+      "actions": "dec_ttl,output:4"
+    }
+  ],
+  "2": [
+    {
+      "cookie": 16,
+      "packet_count": 1403,
+      "byte_count": 137494,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.1,nw_dst=10.0.1.2",
+      "actions": "output:1"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1403,
+      "byte_count": 137494,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.2,nw_dst=10.0.1.1",
+      "actions": "output:2"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.2,nw_dst=10.0.1.3",
+      "actions": "output:4"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.3,nw_dst=10.0.1.2",
+      "actions": "output:1"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.2,nw_dst=10.0.1.6",
+      "actions": "output:3"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.6,nw_dst=10.0.1.2",
+      "actions": "output:1"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 3271,
+      "byte_count": 216414,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.1",
+      "actions": "dec_ttl,output:2"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 31289,
+      "byte_count": 51315874,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.2",
+      "actions": "dec_ttl,output:3"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 0,
+      "byte_count": 0,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.3",
+      "actions": "dec_ttl,output:4"
+    }
+  ],
+  "3": [
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.1,nw_dst=10.0.1.3",
+      "actions": "output:2"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.3,nw_dst=10.0.1.1",
+      "actions": "output:3"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.2,nw_dst=10.0.1.3",
+      "actions": "output:2"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.3,nw_dst=10.0.1.2",
+      "actions": "output:5"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.3,nw_dst=10.0.1.5",
+      "actions": "output:6"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.5,nw_dst=10.0.1.3",
+      "actions": "output:2"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.3,nw_dst=10.0.1.6",
+      "actions": "output:4"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.6,nw_dst=10.0.1.3",
+      "actions": "output:2"
+    },
+    {
+      "cookie": 48,
+      "packet_count": 263883,
+      "byte_count": 438879818,
+      "priority": 150,
+      "match": "ip,nw_src=10.0.0.1,nw_dst=10.0.0.2",
+      "actions": "dec_ttl,output:4"
+    },
+    {
+      "cookie": 48,
+      "packet_count": 10480,
+      "byte_count": 734112,
+      "priority": 150,
+      "match": "ip,nw_src=10.0.0.2,nw_dst=10.0.0.1",
+      "actions": "dec_ttl,output:3"
+    },
+    {
+      "cookie": 48,
+      "packet_count": 6672,
+      "byte_count": 26786144,
+      "priority": 150,
+      "match": "ip,nw_src=10.0.0.1,nw_dst=10.0.0.3",
+      "actions": "dec_ttl,output:1"
+    },
+    {
+      "cookie": 48,
+      "packet_count": 6631,
+      "byte_count": 458758,
+      "priority": 150,
+      "match": "ip,nw_src=10.0.0.3,nw_dst=10.0.0.1",
+      "actions": "dec_ttl,output:3"
+    },
+    {
+      "cookie": 48,
+      "packet_count": 0,
+      "byte_count": 0,
+      "priority": 150,
+      "match": "ip,nw_src=10.0.0.2,nw_dst=10.0.0.3",
+      "actions": "dec_ttl,output:1"
+    },
+    {
+      "cookie": 48,
+      "packet_count": 0,
+      "byte_count": 0,
+      "priority": 150,
+      "match": "ip,nw_src=10.0.0.3,nw_dst=10.0.0.2",
+      "actions": "dec_ttl,output:4"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 1562,
+      "byte_count": 103124,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.1",
+      "actions": "dec_ttl,output:3"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 1,
+      "byte_count": 1490,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.2",
+      "actions": "dec_ttl,output:4"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 1567,
+      "byte_count": 8885507,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.3",
+      "actions": "dec_ttl,output:1"
+    }
+  ],
+  "4": [
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.1,nw_dst=10.0.1.4",
+      "actions": "output:1"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.4,nw_dst=10.0.1.1",
+      "actions": "output:2"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.4,nw_dst=10.0.1.5",
+      "actions": "output:3"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.5,nw_dst=10.0.1.4",
+      "actions": "output:1"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 0,
+      "byte_count": 0,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.1",
+      "actions": "dec_ttl,output:2"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 0,
+      "byte_count": 0,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.2",
+      "actions": "dec_ttl,output:2"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 0,
+      "byte_count": 0,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.3",
+      "actions": "dec_ttl,output:3"
+    }
+  ],
+  "5": [
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.3,nw_dst=10.0.1.5",
+      "actions": "output:1"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.5,nw_dst=10.0.1.3",
+      "actions": "output:4"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.4,nw_dst=10.0.1.5",
+      "actions": "output:1"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.5,nw_dst=10.0.1.4",
+      "actions": "output:2"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.5,nw_dst=10.0.1.6",
+      "actions": "output:3"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.6,nw_dst=10.0.1.5",
+      "actions": "output:1"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 0,
+      "byte_count": 0,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.1",
+      "actions": "dec_ttl,output:4"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 0,
+      "byte_count": 0,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.2",
+      "actions": "dec_ttl,output:3"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 0,
+      "byte_count": 0,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.3",
+      "actions": "dec_ttl,output:4"
+    }
+  ],
+  "6": [
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.2,nw_dst=10.0.1.6",
+      "actions": "output:2"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.6,nw_dst=10.0.1.2",
+      "actions": "output:3"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.3,nw_dst=10.0.1.6",
+      "actions": "output:2"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.6,nw_dst=10.0.1.3",
+      "actions": "output:4"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.5,nw_dst=10.0.1.6",
+      "actions": "output:2"
+    },
+    {
+      "cookie": 16,
+      "packet_count": 1520,
+      "byte_count": 148960,
+      "priority": 300,
+      "match": "ip,nw_src=10.0.1.6,nw_dst=10.0.1.5",
+      "actions": "output:5"
+    },
+    {
+      "cookie": 48,
+      "packet_count": 263945,
+      "byte_count": 438972198,
+      "priority": 150,
+      "match": "ip,nw_src=10.0.0.1,nw_dst=10.0.0.2",
+      "actions": "dec_ttl,output:1"
+    },
+    {
+      "cookie": 48,
+      "packet_count": 10480,
+      "byte_count": 734112,
+      "priority": 150,
+      "match": "ip,nw_src=10.0.0.2,nw_dst=10.0.0.1",
+      "actions": "dec_ttl,output:4"
+    },
+    {
+      "cookie": 48,
+      "packet_count": 0,
+      "byte_count": 0,
+      "priority": 150,
+      "match": "ip,nw_src=10.0.0.2,nw_dst=10.0.0.3",
+      "actions": "dec_ttl,output:4"
+    },
+    {
+      "cookie": 48,
+      "packet_count": 0,
+      "byte_count": 0,
+      "priority": 150,
+      "match": "ip,nw_src=10.0.0.3,nw_dst=10.0.0.2",
+      "actions": "dec_ttl,output:1"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 3271,
+      "byte_count": 216414,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.1",
+      "actions": "dec_ttl,output:3"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 31228,
+      "byte_count": 51224984,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.2",
+      "actions": "dec_ttl,output:1"
+    },
+    {
+      "cookie": 32,
+      "packet_count": 0,
+      "byte_count": 0,
+      "priority": 100,
+      "match": "ip,nw_dst=10.0.0.3",
+      "actions": "dec_ttl,output:4"
+    }
+  ]
+}

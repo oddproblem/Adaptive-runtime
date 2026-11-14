@@ -1,0 +1,836 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Adaptive Routing Engine - live dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #0f1419; --panel: #171e26; --panel2: #1e2731; --line: #2b3642; --text: #d8dee6;
+    --muted: #8a96a3; --user: #3d8bff; --probe: #ff9a1f; --mon: #8c96a0; --good: #2ecc71;
+    --warn: #f1c40f; --bad: #e74c3c; --active: #2ecc71;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, Segoe UI, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 8px 14px;
+           background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 15px; margin: 0 10px 0 0; font-weight: 600; }
+  .kv { display: flex; flex-direction: column; min-width: 70px; }
+  .kv b { font-size: 14px; font-weight: 600; }
+  .kv span { color: var(--muted); font-size: 11px; }
+  .badge { padding: 2px 8px; border-radius: 10px; font-weight: 600; font-size: 12px; }
+  .b-live { background: #1d4d2e; color: #7dffb0; } .b-replay { background: #3a3360; color: #c9bfff; }
+  .b-tour { background: #5a4310; color: #ffd27a; } .b-fin { background: #333; color: #bbb; }
+  select, input, button { background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+           border-radius: 5px; padding: 4px 7px; font: inherit; }
+  button { cursor: pointer; } button:hover { border-color: #4a5a6a; }
+  button.primary { background: #1f4f8a; border-color: #2a66b0; }
+  button.danger { background: #6a2020; border-color: #8a2a2a; }
+  main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(360px, 1fr); gap: 12px; padding: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  .card h2 { font-size: 13px; margin: 0 0 8px; color: #aeb9c5; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  #graph { width: 100%; height: 520px; background: #0b1015; border-radius: 6px; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 4px; vertical-align: -1px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .scroll { overflow-x: auto; }
+  .muted { color: var(--muted); }
+  .hist { max-height: 300px; overflow-y: auto; }
+  .hitem { padding: 6px 8px; border-left: 3px solid #555; margin-bottom: 6px; background: var(--panel2);
+           border-radius: 4px; cursor: pointer; }
+  .hitem.swap { border-left-color: var(--good); } .hitem.sel { outline: 1px solid #5a7a9a; }
+  .hitem .why { color: var(--muted); font-size: 12px; margin-top: 2px; white-space: normal; }
+  .explain { background: var(--panel2); border-radius: 6px; padding: 8px 10px; margin: 8px 0; white-space: normal; }
+  .explain p { margin: 3px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .bar { height: 14px; background: #263240; border-radius: 3px; position: relative; overflow: hidden; }
+  .bar div { position: absolute; top: 0; height: 100%; }
+  .pathchip { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: #24303c; padding: 1px 5px; border-radius: 4px; }
+  #toast { position: fixed; right: 16px; bottom: 16px; background: #2a3440; padding: 8px 12px; border-radius: 6px;
+           border: 1px solid var(--line); display: none; max-width: 420px; }
+  .warnbox { background: #3a2a12; border: 1px solid #6a4a1a; padding: 8px 10px; border-radius: 6px; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Adaptive Routing Engine</h1>
+  <label class="muted">run <select id="runSel"></select></label>
+  <span id="modeBadge" class="badge b-fin">-</span>
+  <div class="kv"><b id="hT">-</b><span>engine time</span></div>
+  <div class="kv"><b id="hPhase">-</b><span>phase</span></div>
+  <div class="kv"><b id="hAlgo">-</b><span>active algorithm</span></div>
+  <div class="kv"><b id="hPath" class="pathchip">-</b><span>h1 -> h2 path</span></div>
+  <div class="kv"><b id="hSwaps">-</b><span>swaps / tournaments</span></div>
+  <div class="kv"><b id="hDwell">-</b><span>dwell timer</span></div>
+  <div class="kv"><b id="hTshark">-</b><span>tshark lines parsed</span></div>
+  <div class="kv"><b id="hFlowmods">-</b><span>flow-mods sent</span></div>
+  <a href="/live" style="margin-left:auto;color:#8ab8ff">Live network view</a>
+</header>
+
+<main>
+  <div class="col">
+    <div class="card">
+      <h2>Network <span class="muted" id="graphNote" style="text-transform:none;font-weight:400"></span></h2>
+      <svg id="graph" viewBox="0 0 1000 560"></svg>
+      <div class="legend">
+        <span><i style="background:var(--user)"></i>user traffic</span>
+        <span><i style="background:var(--probe)"></i>ICMP probes (engine)</span>
+        <span><i style="background:var(--mon)"></i>link telemetry</span>
+        <span><i style="background:var(--active);opacity:.5"></i>path carrying h1&lt;-&gt;h2 user traffic</span>
+        <span><i style="background:transparent;border:2px dashed var(--probe);width:12px;height:12px"></i>path being probed now</span>
+        <span>dots/s ~ log(measured packets/s), dot speed ~ measured link delay</span>
+        <label><input type="checkbox" id="showMon"> monitor hosts</label>
+        <button id="resetLayout">reset layout</button>
+      </div>
+      <div id="replayBar" style="display:none;margin-top:8px">
+        <div class="row">
+          <button id="playBtn">play</button>
+          <input type="range" id="slider" min="0" max="100" value="100" style="flex:1">
+          <span id="sliderLbl" class="muted">-</span>
+          <select id="speedSel"><option value="2">2x</option><option value="5" selected>5x</option><option value="15">15x</option></select>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Link delay over time (engine telemetry, one-way ms)</h2>
+      <svg id="delayChart" viewBox="0 0 1000 200" style="width:100%;height:200px"></svg>
+    </div>
+
+    <div class="card scroll">
+      <h2>Links (measured by the engine)</h2>
+      <table id="linkTbl"></table>
+    </div>
+
+    <div class="card scroll">
+      <h2>Passive telemetry: tshark on h1-eth0 -&gt; FIFO -&gt; C++ parser</h2>
+      <div id="ingestSummary" class="muted" style="margin-bottom:6px"></div>
+      <table id="peerTbl"></table>
+      <div id="flowsBox" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="card" id="controlCard" style="display:none">
+      <h2>Inject faults (real traffic / real tc shaping)</h2>
+      <div class="row">
+        <b style="min-width:92px">Congestion</b>
+        <input type="number" id="cRate" value="14" min="1" max="90" style="width:60px"> Mb/s UDP h1-&gt;h2
+        <button class="primary" data-act="congest">start</button>
+        <button data-act="stop_congest">stop</button>
+      </div>
+      <div class="row">
+        <b style="min-width:92px">Degrade link</b>
+        <select id="dLink"></select>
+        loss <input type="number" id="dLoss" value="15" min="0" max="60" style="width:52px">%
+        extra delay <input type="number" id="dDelay" value="0" min="0" max="200" style="width:52px">ms
+        <button class="primary" data-act="degrade">apply</button>
+        <button data-act="repair">repair</button>
+      </div>
+      <div class="row">
+        <button data-act="tournament">run a tournament now</button>
+        <button class="danger" data-act="stop">stop experiment</button>
+        <span class="muted" id="ctlMsg"></span>
+      </div>
+      <div id="netemBox" class="muted"></div>
+    </div>
+
+    <div class="card">
+      <h2 id="tourTitle">Tournament</h2>
+      <div id="tourBox" class="muted">No tournament yet.</div>
+    </div>
+
+    <div class="card">
+      <h2>Decision history (why the algorithm changed or stayed)</h2>
+      <div id="histBox" class="hist muted">Nothing yet.</div>
+    </div>
+  </div>
+</main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- state --
+const S = {
+  runs: [], run: null, live: false, topo: null, cfg: {}, status: null,
+  tournaments: [], events: [], timeline: [], flows: [], traffic: [], netem: {},
+  selTour: null, pos: {}, samples: [], replayIdx: null, playing: false,
+};
+const COL = { user: "#3d8bff", probe: "#ff9a1f", monitor: "#8c96a0", other: "#666" };
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const fmt = (v, d = 1) => (v === null || v === undefined || Number.isNaN(v)) ? "-" :
+  (typeof v === "number" ? v.toFixed(d) : String(v));
+const fmtP = (p) => p === null || p === undefined ? "-" : (p < 1e-4 ? p.toExponential(1) : p.toFixed(4));
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pathTxt = (p) => (p && p.length) ? p.join("-") : "-";
+
+function toast(msg, ms = 3500) {
+  const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(toast._h); toast._h = setTimeout(() => (t.style.display = "none"), ms);
+}
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+// ----------------------------------------------------------- topology --
+function hostsOf(topo) { return topo ? Object.entries(topo.hosts || {}) : []; }
+function swLinks(topo) { return (topo.links || []).filter((l) => l.a[0] === "s" && l.b[0] === "s"); }
+function nodeList() {
+  const t = S.topo; if (!t) return [];
+  const sw = [...new Set(swLinks(t).flatMap((l) => [l.a, l.b]))].sort((a, b) => +a.slice(1) - +b.slice(1));
+  return sw.concat(hostsOf(t).map(([h]) => h));
+}
+function layoutKey() { return "are-layout-" + nodeList().join(","); }
+
+function computeLayout() {
+  const t = S.topo, W = 1000, H = 560;
+  const saved = localStorage.getItem(layoutKey());
+  if (saved) { try { S.pos = JSON.parse(saved); return; } catch (e) { /* ignore */ } }
+  const sw = nodeList().filter((n) => n[0] === "s");
+  const users = hostsOf(t).filter(([h]) => h[0] === "h");
+  const P = {};
+  sw.forEach((n, i) => { const a = (i / sw.length) * 2 * Math.PI; P[n] = { x: W / 2 + 260 * Math.cos(a), y: H / 2 + 200 * Math.sin(a) }; });
+  users.forEach(([h, info], i) => { const s = P[info.switch]; P[h] = { x: s.x + 40 + i, y: s.y + 30 }; });
+  const nodes = Object.keys(P);
+  const edges = swLinks(t).map((l) => [l.a, l.b]).concat(users.map(([h, info]) => [h, info.switch]));
+  const k = 150;
+  for (let it = 0; it < 500; it++) {
+    const temp = 40 * (1 - it / 500) + 1, F = {};
+    nodes.forEach((n) => (F[n] = { x: 0, y: 0 }));
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+      const a = P[nodes[i]], b = P[nodes[j]];
+      let dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy) || 0.01;
+      const f = (k * k) / d; dx /= d; dy /= d;
+      F[nodes[i]].x += dx * f; F[nodes[i]].y += dy * f; F[nodes[j]].x -= dx * f; F[nodes[j]].y -= dy * f;
+    }
+    edges.forEach(([u, v]) => {
+      const a = P[u], b = P[v]; let dx = a.x - b.x, dy = a.y - b.y; const d = Math.hypot(dx, dy) || 0.01;
+      const want = (u[0] === "h" || v[0] === "h") ? 0.5 : 1;
+      const f = (d * d) / (k * want); dx /= d; dy /= d;
+      F[u].x -= dx * f; F[u].y -= dy * f; F[v].x += dx * f; F[v].y += dy * f;
+    });
+    nodes.forEach((n) => {
+      const f = F[n], m = Math.hypot(f.x, f.y) || 1;
+      P[n].x += (f.x / m) * Math.min(m, temp); P[n].y += (f.y / m) * Math.min(m, temp);
+      P[n].x = Math.max(60, Math.min(W - 60, P[n].x)); P[n].y = Math.max(50, Math.min(H - 50, P[n].y));
+    });
+  }
+  // monitors sit next to their switch, pointing away from the centre
+  hostsOf(t).filter(([h]) => h[0] === "m").forEach(([m, info]) => {
+    const s = P[info.switch], dx = s.x - W / 2, dy = s.y - H / 2, d = Math.hypot(dx, dy) || 1;
+    P[m] = { x: s.x + (dx / d) * 34, y: s.y + (dy / d) * 34 };
+  });
+  S.pos = P;
+}
+
+// ---------------------------------------------------- current snapshot --
+// Returns {links: {key: metrics}, active, campaign, ingestion} for live or replay
+function snapshot() {
+  if (S.replayIdx !== null && S.timeline.length) {
+    const e = S.timeline[S.replayIdx];
+    const links = {};
+    Object.entries(e.links || {}).forEach(([k, v]) => (links[k] = v));
+    return { t: e.engine_t, links, active: e.path, algo: e.active, phase: e.phase, campaign: null,
+             ingestion: S.status && S.status.ingestion, swaps: e.swaps };
+  }
+  const st = S.status || {};
+  const links = {};
+  (st.links || []).forEach((l) => (links[l.link] = l));
+  return { t: st.t, links, active: st.active_path, algo: st.active_algorithm, phase: st.phase,
+           campaign: st.campaign && st.campaign.arms ? st.campaign : null, ingestion: st.ingestion, swaps: st.swaps };
+}
+function linkKey(a, b) {
+  const l = (S.topo.links || []).find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+  return l ? l.a + "-" + l.b : null;
+}
+function hostByIp() { const m = {}; hostsOf(S.topo).forEach(([h, i]) => (m[i.ip] = h)); return m; }
+
+// --------------------------------------------------------------- graph --
+let G = null;
+function buildGraph() {
+  const svg = $("graph"); svg.innerHTML = "";
+  if (!S.topo) return;
+  computeLayout();
+  const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag);
+    Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); (parent || svg).appendChild(e); return e; };
+  const gHalo = mk("g", {}), gLinks = mk("g", {}), gLabels = mk("g", {}), gDots = mk("g", {}), gNodes = mk("g", {});
+  G = { svg, mk, gHalo, gLinks, gLabels, gDots, gNodes, links: {}, nodes: {}, dots: [], credit: {} };
+  (S.topo.links || []).forEach((l) => {
+    const key = l.a + "-" + l.b;
+    const isMon = l.a[0] === "m" || l.b[0] === "m";
+    const line = mk("line", { "stroke-linecap": "round" }, gLinks);
+    const lbl = mk("text", { "font-size": 11, fill: "#9fb0c0", "text-anchor": "middle" }, gLabels);
+    const title = mk("title", {}, line);
+    G.links[key] = { l, line, lbl, title, isMon };
+  });
+  nodeList().forEach((n) => {
+    const g = mk("g", { style: "cursor:grab" }, gNodes);
+    const isSw = n[0] === "s", isMon = n[0] === "m";
+    const shape = isSw ? mk("rect", { x: -20, y: -14, width: 40, height: 28, rx: 6 }, g)
+                       : mk("circle", { r: isMon ? 7 : 15 }, g);
+    const txt = mk("text", { "text-anchor": "middle", dy: isMon ? -11 : 4, "font-size": isMon ? 10 : 12,
+                             fill: "#e8eef5", "font-weight": 600 }, g);
+    txt.textContent = n;
+    const sub = mk("text", { "text-anchor": "middle", dy: isSw ? 28 : 30, "font-size": 10, fill: "#8a96a3" }, g);
+    const title = mk("title", {}, g);
+    G.nodes[n] = { g, shape, txt, sub, title, isSw, isMon };
+    dragify(g, n);
+  });
+  placeAll();
+}
+function dragify(g, n) {
+  let drag = false;
+  g.addEventListener("pointerdown", (e) => { drag = true; g.setPointerCapture(e.pointerId); });
+  g.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const pt = G.svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    const p = pt.matrixTransform(G.svg.getScreenCTM().inverse());
+    S.pos[n] = { x: p.x, y: p.y }; placeAll();
+  });
+  g.addEventListener("pointerup", () => { drag = false; localStorage.setItem(layoutKey(), JSON.stringify(S.pos)); });
+}
+function placeAll() {
+  const showMon = $("showMon").checked;
+  Object.entries(G.nodes).forEach(([n, o]) => {
+    const p = S.pos[n]; if (!p) return;
+    o.g.setAttribute("transform", `translate(${p.x},${p.y})`);
+    o.g.style.display = (o.isMon && !showMon) ? "none" : "";
+  });
+  Object.values(G.links).forEach((o) => {
+    const a = S.pos[o.l.a], b = S.pos[o.l.b]; if (!a || !b) return;
+    o.line.setAttribute("x1", a.x); o.line.setAttribute("y1", a.y);
+    o.line.setAttribute("x2", b.x); o.line.setAttribute("y2", b.y);
+    o.lbl.setAttribute("x", (a.x + b.x) / 2); o.lbl.setAttribute("y", (a.y + b.y) / 2 - 7);
+    const hide = o.isMon && !showMon;
+    o.line.style.display = hide ? "none" : ""; o.lbl.style.display = hide ? "none" : "";
+  });
+}
+function linkColor(m) {
+  if (!m) return "#3a4653";
+  if (m.loss > 0.03) return "#e74c3c";
+  if (m.util > 0.85) return "#ff6b3d";
+  if (m.util > 0.5) return "#f1c40f";
+  return "#4f6b5c";
+}
+function pathEdges(swPath, withHosts) {
+  const out = [];
+  if (!swPath || !swPath.length) return out;
+  for (let i = 0; i + 1 < swPath.length; i++) out.push([swPath[i], swPath[i + 1]]);
+  if (withHosts && S.topo) {
+    const h1 = S.topo.hosts.h1, h2 = S.topo.hosts.h2;
+    if (h1 && h1.switch === swPath[0]) out.unshift(["h1", swPath[0]]);
+    if (h2 && h2.switch === swPath[swPath.length - 1]) out.push([swPath[swPath.length - 1], "h2"]);
+  }
+  return out;
+}
+function updateGraph() {
+  if (!G) return;
+  const snap = snapshot();
+  const showMon = $("showMon").checked;
+  // links
+  Object.entries(G.links).forEach(([key, o]) => {
+    const m = snap.links[key];
+    const cap = o.l.cfg && o.l.cfg.bw ? o.l.cfg.bw : 1000;
+    o.line.setAttribute("stroke", o.isMon ? "#2a333d" : linkColor(m));
+    o.line.setAttribute("stroke-width", o.isMon ? 1.5 : 2 + Math.log10(cap) * 2.2);
+    if (m && !o.isMon) {
+      o.lbl.textContent = `${fmt(m.delay_ms, 1)}ms  ${fmt(100 * m.loss, 1)}%  u${fmt(100 * m.util, 0)}%`;
+      o.title.textContent = `${key}  capacity ${cap} Mb/s\n` +
+        `delay ${fmt(m.delay_ms, 2)} ms (baseline ${fmt(m.base_delay_ms, 2)})\njitter ${fmt(m.jitter_ms, 2)} ms\n` +
+        `loss ${fmt(100 * m.loss, 2)} %\nutilisation ${fmt(100 * m.util, 1)} %\nW_link ${fmt(m.w_link, 2)}`;
+    } else if (!o.isMon) {
+      o.lbl.textContent = `${cap} Mb/s`;
+    } else {
+      o.lbl.textContent = "";
+    }
+  });
+  // halos: active user path + path being probed
+  G.gHalo.innerHTML = "";
+  const halo = (edges, attrs) => edges.forEach(([u, v]) => {
+    const a = S.pos[u], b = S.pos[v]; if (!a || !b) return;
+    G.mk("line", Object.assign({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, "stroke-linecap": "round" }, attrs), G.gHalo);
+  });
+  halo(pathEdges(snap.active, true), { stroke: "#2ecc71", "stroke-width": 18, opacity: 0.28 });
+  if (snap.campaign && snap.campaign.current)
+    halo(pathEdges(snap.campaign.current.path, true), { stroke: "#ff9a1f", "stroke-width": 6, opacity: 0.9,
+      "stroke-dasharray": "10 8", fill: "none" });
+  // nodes: seen / not seen
+  const ing = snap.ingestion || {};
+  const peers = ing.peers || {};
+  const sweeps = (S.status && S.status.telemetry_sweeps) || 0;
+  const traffic = new Set();
+  (S.flows || []).forEach((r) => { traffic.add(r.from); traffic.add(r.to); });
+  Object.entries(G.nodes).forEach(([n, o]) => {
+    const info = (S.topo.hosts || {})[n];
+    let seen, sub = "", tip = n;
+    if (o.isSw) {
+      seen = traffic.has(n) || sweeps > 0 || S.replayIdx !== null;
+      tip = `${n} (OpenFlow 1.3 switch, dpid ${n.slice(1)})`;
+    } else if (o.isMon) {
+      seen = sweeps > 0; tip = `${n} ${info.ip}: monitor host for links of ${info.switch}`;
+    } else {
+      const p = peers[info.ip];
+      seen = n === "h1" ? (ing.parsed > 0) : !!p;
+      sub = info.ip;
+      tip = `${n} ${info.ip} on ${info.switch}` + (n === "h1" ? "\ncapture + probe source" :
+            p ? `\nseen by tshark: ${p.packets_in} pkts in, hops ${p.estimated_hops}, ACK RTT ${fmt(p.ack_rtt_ema_ms)} ms`
+              : "\nnot seen in captured traffic yet");
+    }
+    const fill = o.isSw ? (seen ? "#24486e" : "#1a222b") : o.isMon ? (seen ? "#59626b" : "#1a222b")
+                        : (seen ? (n === "h1" ? "#6b3fa0" : "#2f6f4f") : "#1a222b");
+    o.shape.setAttribute("fill", fill);
+    o.shape.setAttribute("stroke", seen ? "#9fc3e6" : "#45525f");
+    o.shape.setAttribute("stroke-dasharray", seen ? "" : "4 3");
+    o.sub.textContent = sub;
+    o.title.textContent = tip + (seen ? "" : "\n(no traffic observed yet)");
+    o.g.style.display = (o.isMon && !showMon) ? "none" : "";
+  });
+  $("graphNote").textContent = S.replayIdx !== null
+    ? "replay: link colours from recorded telemetry; dots from recorded utilisation"
+    : (S.live ? (S.flowsOk ? "live: dots from OpenFlow flow counters" : "live: controller unreachable") : "finished run");
+}
+// dot animation
+function linkDelay(a, b) {
+  const k = linkKey(a, b); const m = k && snapshot().links[k];
+  return m && m.delay_ms ? m.delay_ms : 1;
+}
+function rateSources() {
+  if (S.replayIdx !== null) {          // replay: approximate from recorded utilisation
+    const snap = snapshot(), out = [];
+    Object.entries(snap.links).forEach(([k, m]) => {
+      const [a, b] = k.split("-"); const l = (S.topo.links || []).find((x) => x.a === a && x.b === b);
+      if (!l || !m.util) return;
+      const pps = (m.util * (l.cfg.bw || 10) * 1e6) / (8 * 1200);
+      out.push({ from: a, to: b, cls: "user", pps }, { from: b, to: a, cls: "user", pps: pps * 0.1 });
+    });
+    return out;
+  }
+  return S.live ? S.flows : [];
+}
+let lastFrame = performance.now();
+function animate(now) {
+  const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
+  if (G) {
+    const showMon = $("showMon").checked;
+    rateSources().forEach((r) => {
+      if (r.cls === "monitor" && !showMon) return;
+      if (r.cls === "other") return;
+      const key = `${r.from}>${r.to}>${r.cls}`;
+      const dps = Math.min(30, 4 * Math.log10(1 + r.pps));
+      G.credit[key] = (G.credit[key] || Math.random()) + dps * dt;
+      while (G.credit[key] >= 1 && G.dots.length < 900) {
+        G.credit[key] -= 1;
+        const a = S.pos[r.from], b = S.pos[r.to]; if (!a || !b) break;
+        const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+        const off = (r.cls === "probe" ? 7 : r.cls === "monitor" ? 0 : 4);
+        const ox = (-dy / d) * off, oy = (dx / d) * off;
+        const dur = 0.5 + Math.min(2.5, linkDelay(r.from, r.to) / 15);
+        const c = G.mk("circle", { r: r.cls === "probe" ? 3.2 : 2.6, fill: COL[r.cls] }, G.gDots);
+        G.dots.push({ c, x0: a.x + ox, y0: a.y + oy, x1: b.x + ox, y1: b.y + oy, t: 0, dur });
+      }
+    });
+    G.dots = G.dots.filter((d) => {
+      d.t += dt / d.dur;
+      if (d.t >= 1) { d.c.remove(); return false; }
+      d.c.setAttribute("cx", d.x0 + (d.x1 - d.x0) * d.t); d.c.setAttribute("cy", d.y0 + (d.y1 - d.y0) * d.t);
+      return true;
+    });
+  }
+  requestAnimationFrame(animate);
+}
+
+// -------------------------------------------------------------- header --
+function updateHeader() {
+  const snap = snapshot(), st = S.status || {};
+  $("hT").textContent = snap.t !== undefined && snap.t !== null ? fmt(snap.t, 0) + " s" : "-";
+  $("hPhase").textContent = snap.phase || "-";
+  $("hAlgo").textContent = snap.algo || "-";
+  $("hPath").textContent = pathTxt(snap.active);
+  const tours = S.tournaments.filter(visibleTour).length;
+  $("hSwaps").textContent = `${snap.swaps ?? "-"} / ${tours}`;
+  $("hDwell").textContent = st.dwell_remaining_s > 0 && S.replayIdx === null ? fmt(st.dwell_remaining_s, 0) + " s" : "ready";
+  const ing = st.ingestion || {};
+  $("hTshark").textContent = ing.parsed !== undefined ? ing.parsed.toLocaleString() : "-";
+  $("hFlowmods").textContent = st.flow_mods ? `${st.flow_mods.sent} (${st.flow_mods.failed} failed)` : "-";
+  const b = $("modeBadge");
+  if (S.replayIdx !== null) { b.className = "badge b-replay"; b.textContent = "REPLAY"; }
+  else if (S.live) { b.className = "badge " + (snap.phase === "tournament" ? "b-tour" : "b-live");
+                     b.textContent = snap.phase === "tournament" ? "LIVE - PROBING" : "LIVE"; }
+  else { b.className = "badge b-fin"; b.textContent = "FINISHED"; }
+}
+
+// -------------------------------------------------------------- tables --
+function updateTables() {
+  const snap = snapshot();
+  const rows = swLinks(S.topo).map((l) => {
+    const k = l.a + "-" + l.b, m = snap.links[k] || {};
+    const shaped = [S.netem[`${l.a}->${l.b}`], S.netem[`${l.b}->${l.a}`]].filter(Boolean).filter((x) => !x.restored);
+    return `<tr><td>${k}</td><td class="num">${l.cfg.bw}</td><td class="num">${fmt(m.delay_ms, 2)}</td>
+      <td class="num">${fmt(m.base_delay_ms, 2)}</td><td class="num">${fmt(m.jitter_ms, 2)}</td>
+      <td class="num">${fmt(100 * (m.loss ?? NaN), 2)}</td><td class="num">${fmt(100 * (m.util ?? NaN), 1)}</td>
+      <td class="num">${fmt(m.avail_bw_mbps, 1)}</td><td class="num">${fmt(m.w_link, 2)}</td>
+      <td>${shaped.length ? `<span style="color:#ff9a9a">manual: ${fmt(shaped[0].loss_pct, 0)}% loss, ${fmt(shaped[0].delay_ms, 0)} ms</span>` : ""}</td></tr>`;
+  });
+  $("linkTbl").innerHTML = `<tr><th>link</th><th class="num">cap Mb/s</th><th class="num">delay ms</th>
+    <th class="num">startup ms</th><th class="num">jitter ms</th><th class="num">loss %</th><th class="num">util %</th>
+    <th class="num">avail BW</th><th class="num">W_link (ML)</th><th></th></tr>` + rows.join("");
+
+  const ing = (S.status && S.status.ingestion) || {};
+  $("ingestSummary").textContent = ing.lines !== undefined
+    ? `${ing.lines.toLocaleString()} lines read, ${ing.parsed.toLocaleString()} parsed, ` +
+      `${ing.empty_ack_rtt.toLocaleString()} with empty tcp.analysis.ack_rtt (handled as NaN)` : "no capture data";
+  const hb = hostByIp();
+  const prow = Object.entries(ing.peers || {}).map(([ip, p]) => `<tr><td>${esc(hb[ip] || "?")}</td><td>${esc(ip)}</td>
+    <td class="num">${p.packets_in.toLocaleString()}</td><td class="num">${p.packets_out.toLocaleString()}</td>
+    <td class="num">${fmt(p.rate_in_mbps, 2)}</td><td class="num">${fmt(p.rate_out_mbps, 2)}</td>
+    <td class="num">${p.estimated_hops}</td><td class="num">${fmt(p.ack_rtt_ema_ms, 1)}</td><td class="num">${fmt(p.ack_rtt_min_ms, 1)}</td></tr>`);
+  $("peerTbl").innerHTML = `<tr><th>host</th><th>ip</th><th class="num">pkts in</th><th class="num">pkts out</th>
+    <th class="num">in Mb/s</th><th class="num">out Mb/s</th><th class="num">hops (TTL)</th>
+    <th class="num">ACK RTT ms</th><th class="num">min ms</th></tr>` + prow.join("");
+
+  const fl = (S.traffic || []).map((f) => `<tr><td>${esc(f.tag)}</td><td>${esc(f.src)} -&gt; ${esc(f.dst)}</td>
+    <td>${esc(f.proto)}</td><td class="num">${fmt(f.rate_mbps, 1)}</td><td>${f.running ? "running" : "stopped"}</td></tr>`);
+  $("flowsBox").innerHTML = fl.length ? `<div class="muted" style="margin-bottom:4px">User traffic generators (iperf3 in Mininet hosts)</div>
+    <table><tr><th>flow</th><th>hosts</th><th>proto</th><th class="num">Mb/s</th><th>state</th></tr>${fl.join("")}</table>` : "";
+}
+
+// ---------------------------------------------------------- delay chart --
+function updateDelayChart() {
+  const svg = $("delayChart"); svg.innerHTML = "";
+  let series;
+  if (S.replayIdx !== null || !S.live) series = S.timeline.map((e) => ({ t: e.engine_t, links: e.links }));
+  else series = S.samples;
+  if (!series.length || !S.topo) return;
+  const keys = swLinks(S.topo).map((l) => l.a + "-" + l.b);
+  const W = 1000, H = 200, L = 40, R = 110, T = 10, B = 22;
+  const t0 = series[0].t, t1 = Math.max(series[series.length - 1].t, t0 + 1);
+  let ymax = 5;
+  series.forEach((s) => keys.forEach((k) => { const v = s.links[k] && s.links[k].delay_ms; if (v && v < 1000) ymax = Math.max(ymax, v); }));
+  ymax *= 1.1;
+  const sx = (t) => L + ((t - t0) / (t1 - t0)) * (W - L - R), sy = (v) => H - B - (Math.min(v, ymax) / ymax) * (H - T - B);
+  const mk = (tag, a, txt) => { const e = document.createElementNS(NS, tag); Object.entries(a).forEach(([k, v]) => e.setAttribute(k, v));
+    if (txt !== undefined) e.textContent = txt; svg.appendChild(e); return e; };
+  for (let i = 0; i <= 4; i++) { const v = (ymax * i) / 4;
+    mk("line", { x1: L, x2: W - R, y1: sy(v), y2: sy(v), stroke: "#25303b" });
+    mk("text", { x: L - 4, y: sy(v) + 4, "text-anchor": "end", "font-size": 10, fill: "#8a96a3" }, v.toFixed(0)); }
+  for (let i = 0; i <= 5; i++) { const t = t0 + ((t1 - t0) * i) / 5;
+    mk("text", { x: sx(t), y: H - 6, "text-anchor": "middle", "font-size": 10, fill: "#8a96a3" }, t.toFixed(0) + "s"); }
+  const pal = ["#3d8bff", "#ff9a1f", "#2ecc71", "#e74c3c", "#9b59b6", "#1abc9c", "#f1c40f", "#e67e22", "#95a5a6"];
+  keys.forEach((k, i) => {
+    const pts = series.filter((s) => s.links[k] && s.links[k].delay_ms !== null && s.links[k].delay_ms !== undefined)
+      .map((s) => `${sx(s.t).toFixed(1)},${sy(s.links[k].delay_ms).toFixed(1)}`);
+    if (pts.length) mk("polyline", { points: pts.join(" "), fill: "none", stroke: pal[i % pal.length], "stroke-width": 1.6 });
+    mk("rect", { x: W - R + 10, y: T + i * 14, width: 9, height: 9, fill: pal[i % pal.length] });
+    mk("text", { x: W - R + 24, y: T + i * 14 + 9, "font-size": 11, fill: "#c5ced8" }, k);
+  });
+  const marks = S.tournaments.filter((x) => x.swap).map((x) => [x.t + (x.duration_s || 0), "swap -> " + x.swap.to])
+    .concat(S.events.filter((e) => e.engine_t !== null && e.engine_t !== undefined).map((e) => [e.engine_t, e.action]));
+  // stack labels in rows so nearby events do not overprint each other
+  const rowEnd = [];
+  marks.filter(([t]) => t >= t0 && t <= t1).sort((a, b) => a[0] - b[0]).forEach(([t, lab]) => {
+    const col = lab.startsWith("swap") ? "#2ecc71" : "#e74c3c", x = sx(t), w = lab.length * 5.6 + 6;
+    const right = x + 3 + w > W - R;              // flip left near the legend
+    const x0 = right ? x - 3 - w : x + 3, x1 = right ? x - 3 : x + 3 + w;
+    let row = rowEnd.findIndex((e) => e <= x0);
+    if (row < 0) { row = rowEnd.length; rowEnd.push(0); }
+    rowEnd[row] = x1;
+    mk("line", { x1: x, x2: x, y1: T, y2: H - B, stroke: col, "stroke-dasharray": "4 3" });
+    mk("text", { x: right ? x - 3 : x + 3, y: T + 10 + 11 * (row % 4), "font-size": 10, fill: col,
+                 "text-anchor": right ? "end" : "start" }, lab); });
+  if (S.replayIdx !== null) { const t = S.timeline[S.replayIdx].engine_t;
+    mk("line", { x1: sx(t), x2: sx(t), y1: T, y2: H - B, stroke: "#c9bfff", "stroke-width": 2 }); }
+}
+
+// ---------------------------------------------------------- tournaments --
+function visibleTour(t) {
+  if (S.replayIdx === null) return true;
+  return t.t + (t.duration_s || 0) <= S.timeline[S.replayIdx].engine_t;
+}
+function W() { const d = (S.cfg && S.cfg.decision) || {};
+  return { eta: d.w_eta ?? 0.4, ci: d.w_ci ?? 0.35, g: d.w_g ?? 0.25, thr: d.threshold ?? 0.7,
+           alpha: d.alpha ?? 0.05, loss: d.loss_budget ?? 0.03 }; }
+
+function explain(t) {
+  if (!t.arms) return { verdict: t.result, lines: ["Every algorithm returned the path already in use, so there was nothing to test."] };
+  const w = W(), inc = t.arms.find((a) => a.incumbent) || t.arms[0], lines = [];
+  const lossPct = (a) => (100 * (1 - a.recv / Math.max(1, a.sent)));
+  lines.push(`In use: <b>${esc(inc.label)}</b> on <span class="pathchip">${pathTxt(inc.path)}</span>: ` +
+    `${inc.recv}/${inc.sent} probes back (${fmt(lossPct(inc), 1)}% lost), mean RTT ${fmt(inc.mean_rtt_ms, 1)} ms, ` +
+    `bottleneck ${fmt(inc.bottleneck_bw_mbps, 1)} Mb/s, Goodness ${fmt(inc.goodness, 2)}.`);
+  (t.tests || []).forEach((x) => {
+    const a = t.arms.find((y) => y.label === x.challenger) || {};
+    const c = x.confidence, faster = x.rtt_ratio < 1;
+    let s = `Challenger <b>${esc(x.challenger)}</b> on <span class="pathchip">${pathTxt(a.path)}</span>: ` +
+      `${a.recv}/${a.sent} back (${fmt(lossPct(a), 1)}% lost), RTT ${fmt(a.mean_rtt_ms, 1)} ms. ` +
+      `RTT ratio ${fmt(x.rtt_ratio, 3)} (95% CI ${fmt(x.rtt_ratio_ci[0], 3)}-${fmt(x.rtt_ratio_ci[1], 3)}), ` +
+      `so it is ${faster ? fmt(100 * (1 - x.rtt_ratio), 0) + "% faster" : fmt(100 * (x.rtt_ratio - 1), 0) + "% slower"}; ` +
+      `F(${x.df1},${x.df2}) = ${fmt(x.F, 1)}, Holm p = ${fmtP(x.p_holm)}, partial eta^2 = ${fmt(x.eta2_partial, 3)}; ` +
+      `dGoodness = ${fmt(x.delta_goodness, 2)}. Confidence C = ${fmt(w.eta, 2)}*${fmt(c.s_eta, 2)} + ` +
+      `${fmt(w.ci, 2)}*${fmt(c.s_ci, 2)} + ${fmt(w.g, 2)}*${fmt(c.s_g, 2)} = <b>${fmt(c.C, 3)}</b> (threshold ${w.thr}).`;
+    const why = [];
+    if (c.constraint === "repair") why.push(`the path in use loses more than the ${w.loss * 100}% loss budget and this one does not, so its higher RTT cannot veto the repair`);
+    if (c.constraint === "violates") why.push(`it loses more than the ${w.loss * 100}% loss budget, so it is not allowed to win`);
+    if (!c.significant) why.push(`the difference is not significant after Holm correction`);
+    if (c.s_ci < 0 && c.constraint !== "repair") why.push(`its measured RTT is worse`);
+    if (c.s_ci === 0 && c.significant) why.push(`the RTT confidence interval includes "no difference"`);
+    if (c.s_g < 0) why.push(`its Goodness is lower (less bandwidth/throughput or higher latency)`);
+    if (c.passes) why.push(`C exceeds ${w.thr} and the test is significant: it qualifies`);
+    else if (c.C <= w.thr) why.push(`C is below ${w.thr}`);
+    s += " <i>" + why.join("; ") + ".</i>";
+    lines.push(s);
+  });
+  let verdict = t.result;
+  if (t.swap) verdict = `Switched ${t.swap.from} -> ${t.swap.to} (C = ${fmt(t.swap.C, 3)}). User traffic now follows ${pathTxt(t.swap.path)}.`;
+  else if (/dwell/.test(t.result)) verdict = t.result + " (anti-flapping: a swap happened less than the dwell time ago)";
+  return { verdict, lines };
+}
+
+function confBars(t) {
+  const w = W();
+  return (t.tests || []).map((x) => {
+    const c = x.confidence, parts = [["eta^2", w.eta * c.s_eta, "#3d8bff"], ["RTT CI", w.ci * c.s_ci, "#9b59b6"], ["Goodness", w.g * c.s_g, "#2ecc71"]];
+    // bar from -1..1 mapped to 0..100%
+    const pos = (v) => ((v + 1) / 2) * 100;
+    let acc = 0, segs = "";
+    parts.forEach(([n, v, col]) => {
+      const a = acc, b = acc + v; acc = b;
+      const lo = Math.min(pos(a), pos(b)), hi = Math.max(pos(a), pos(b));
+      segs += `<div title="${n}: ${v.toFixed(3)}" style="left:${lo}%;width:${hi - lo}%;background:${col};opacity:${v < 0 ? 0.45 : 0.9}"></div>`;
+    });
+    segs += `<div style="left:${pos(0)}%;width:1px;background:#999"></div><div style="left:${pos(w.thr)}%;width:2px;background:#ffd27a" title="threshold ${w.thr}"></div>`;
+    return `<div style="margin:6px 0"><div class="muted">${esc(x.challenger)}: C = ${fmt(c.C, 3)} ${c.passes ? "(passes)" : ""}
+      <span style="float:right">-1 &nbsp; 0 &nbsp; threshold &nbsp; +1</span></div><div class="bar">${segs}</div>
+      <div class="muted" style="font-size:11px">blue = 0.40*eta^2, purple = 0.35*RTT-CI score, green = 0.25*Goodness score; yellow line = threshold</div></div>`;
+  }).join("");
+}
+
+function miniChart(arms, perArm) {
+  // perArm[i] = [{round, rtt_ms}] ; draw RTT per round per arm
+  const W = 440, H = 150, L = 36, R = 8, T = 8, B = 20;
+  const all = perArm.flat().map((f) => f.rtt_ms).filter((v) => v);
+  if (!all.length) return "";
+  const ymax = Math.max(...all) * 1.15, n = Math.max(10, ...perArm.map((a) => a.length));
+  const sx = (r) => L + ((r - 1) / Math.max(1, n - 1)) * (W - L - R), sy = (v) => H - B - (v / ymax) * (H - T - B);
+  const pal = ["#2ecc71", "#ff9a1f", "#3d8bff", "#e74c3c"];
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px">`;
+  for (let i = 0; i <= 3; i++) { const v = (ymax * i) / 3;
+    s += `<line x1="${L}" x2="${W - R}" y1="${sy(v)}" y2="${sy(v)}" stroke="#25303b"/><text x="${L - 4}" y="${sy(v) + 4}" text-anchor="end" font-size="10" fill="#8a96a3">${v.toFixed(0)}</text>`; }
+  for (let r = 1; r <= n; r++) s += `<text x="${sx(r)}" y="${H - 5}" text-anchor="middle" font-size="9" fill="#8a96a3">${r}</text>`;
+  perArm.forEach((fr, i) => {
+    const pts = fr.filter((f) => f.rtt_ms).map((f) => `${sx(f.round)},${sy(f.rtt_ms)}`).join(" ");
+    s += `<polyline points="${pts}" fill="none" stroke="${pal[i % 4]}" stroke-width="2"/>`;
+    fr.filter((f) => f.rtt_ms).forEach((f) => (s += `<circle cx="${sx(f.round)}" cy="${sy(f.rtt_ms)}" r="2.5" fill="${pal[i % 4]}"/>`));
+  });
+  s += `</svg><div class="legend">` + arms.map((a, i) => `<span><i style="background:${pal[i % 4]}"></i>${esc(a.label)} <span class="pathchip">${pathTxt(a.path)}</span></span>`).join("") +
+       `<span>y: frame mean RTT (ms, from log10 mean), x: interleaving round</span></div>`;
+  return s;
+}
+
+function renderTournament() {
+  const snap = snapshot();
+  const box = $("tourBox");
+  if (snap.campaign && S.replayIdx === null) {
+    const c = snap.campaign, cur = c.current || {};
+    $("tourTitle").textContent = `Tournament #${c.id} - probing now`;
+    const perArm = c.arms.map((a) => a.frames || []);
+    const done = perArm.reduce((s, f) => s + f.length, 0), total = c.arms.length * c.frames_per_arm;
+    box.innerHTML = `<div class="explain"><p>Trigger: <b>${esc(c.trigger)}</b></p>
+      <p>Round ${cur.round || "-"} of ${c.frames_per_arm}: probing <b>${esc((c.arms[cur.arm] || {}).label || "")}</b>
+      on <span class="pathchip">${pathTxt(cur.path)}</span> (ICMP-only steering rules installed on its switches).</p>
+      <div class="bar" style="margin-top:6px"><div style="left:0;width:${(100 * done) / total}%;background:#ff9a1f"></div></div>
+      <p class="muted">${done}/${total} frames, each = 5 blocks x 8 echoes; arms interleaved round by round.</p></div>` +
+      `<table><tr><th>arm</th><th>path</th><th class="num">probes back</th><th class="num">last frame RTT</th></tr>` +
+      c.arms.map((a) => { const f = (a.frames || []).slice(-1)[0];
+        return `<tr><td>${esc(a.label)}</td><td>${pathTxt(a.path)}</td><td class="num">${a.recv ?? 0}/${a.sent ?? 0}</td>
+        <td class="num">${f ? fmt(f.rtt_ms, 1) + " ms" : "-"}</td></tr>`; }).join("") + `</table>` + miniChart(c.arms, perArm);
+    return;
+  }
+  const vis = S.tournaments.filter(visibleTour);
+  const t = (S.selTour !== null && vis.find((x) => x.id === S.selTour)) || vis[vis.length - 1];
+  if (!t) { $("tourTitle").textContent = "Tournament"; box.innerHTML = "No tournament yet."; return; }
+  $("tourTitle").textContent = `Tournament #${t.id} at ${fmt(t.t, 1)} s`;
+  const ex = explain(t);
+  let h = `<div class="explain"><p>Trigger: <b>${esc(t.trigger)}</b></p><p><b>${esc(ex.verdict)}</b></p>` +
+          ex.lines.map((l) => `<p>${l}</p>`).join("") + `</div>`;
+  h += `<div class="muted" style="margin:6px 0 3px">Paths each algorithm computed on the measured graph</div>
+    <table><tr><th>algorithm</th><th>path</th><th class="num">J(P)</th><th class="num">ms</th></tr>` +
+    (t.algorithms || []).map((a) => `<tr><td>${esc(a.algorithm)}</td><td>${pathTxt(a.path)}</td>
+      <td class="num">${fmt(a.J, 3)}</td><td class="num">${fmt(a.runtime_ms, 2)}</td></tr>`).join("") + `</table>`;
+  if (t.arms) {
+    h += `<div class="muted" style="margin:8px 0 3px">Measured arms (400 probes each)</div><div class="scroll"><table>
+      <tr><th>arm</th><th>path</th><th class="num">RTT ms</th><th class="num">back</th><th class="num">TTL hops</th>
+      <th class="num">BW Mb/s</th><th class="num">thr Mb/s</th><th class="num">Goodness</th><th class="num">micro var</th></tr>` +
+      t.arms.map((a) => `<tr><td>${esc(a.label)}</td><td>${pathTxt(a.path)}</td><td class="num">${fmt(a.mean_rtt_ms, 1)}</td>
+        <td class="num">${a.recv}/${a.sent}</td><td class="num">${a.ttl_switch_hops}</td><td class="num">${fmt(a.bottleneck_bw_mbps, 1)}</td>
+        <td class="num">${fmt(a.throughput_mbps, 1)}</td><td class="num">${fmt(a.goodness, 2)}</td>
+        <td class="num" title="within-block / across-block variance of log10 RTT">${fmt(a.micro_within_block_var, 4)} / ${fmt(a.micro_across_block_var, 4)}</td></tr>`).join("") +
+      `</table></div>`;
+    const om = t.omnibus_rm_anova || {};
+    h += `<p class="muted">Omnibus repeated-measures ANOVA on log10 RTT: F(${om.df1},${om.df2}) = ${fmt(om.F, 1)},
+      p = ${fmtP(om.p)}, partial eta^2 = ${fmt(om.eta2_partial, 3)}, subjects (rounds) = ${om.subjects}</p>`;
+    h += `<div class="scroll"><table><tr><th>challenger vs in use</th><th class="num">F</th><th class="num">p</th><th class="num">p Holm</th>
+      <th class="num">eta^2p</th><th class="num">RTT ratio [95% CI]</th><th class="num">dG</th><th>constraint</th><th class="num">C</th></tr>` +
+      (t.tests || []).map((x) => `<tr><td>${esc(x.challenger)}</td><td class="num">${fmt(x.F, 1)}</td><td class="num">${fmtP(x.p)}</td>
+        <td class="num">${fmtP(x.p_holm)}</td><td class="num">${fmt(x.eta2_partial, 3)}</td>
+        <td class="num">${fmt(x.rtt_ratio, 3)} [${fmt(x.rtt_ratio_ci[0], 3)}, ${fmt(x.rtt_ratio_ci[1], 3)}]</td>
+        <td class="num">${fmt(x.delta_goodness, 2)}</td><td>${esc(x.confidence.constraint || "-")}</td>
+        <td class="num">${fmt(x.confidence.C, 3)}</td></tr>`).join("") + `</table></div>`;
+    h += confBars(t);
+    const perArm = t.arms.map((a) => (a.frame_log10_rtt || []).map((v, i) => ({ round: i + 1, rtt_ms: v === null ? null : Math.pow(10, v) })));
+    h += miniChart(t.arms, perArm);
+  }
+  box.innerHTML = h;
+}
+
+function renderHistory() {
+  const vis = S.tournaments.filter(visibleTour).slice().reverse();
+  const box = $("histBox");
+  if (!vis.length) { box.innerHTML = "Nothing yet."; return; }
+  box.classList.remove("muted");
+  box.innerHTML = vis.map((t) => {
+    const ex = explain(t);
+    const best = (t.tests || []).slice().sort((a, b) => b.confidence.C - a.confidence.C)[0];
+    let why;
+    if (t.swap) why = best && best.confidence.constraint === "repair"
+      ? "path in use broke the loss budget; challenger delivered cleanly"
+      : `challenger ${best ? fmt(100 * (1 - best.rtt_ratio), 0) + "% faster" : ""}, better Goodness`;
+    else if (!t.arms) why = "all algorithms agreed";
+    else if (best) why = `best challenger ${esc(best.challenger)}: C ${fmt(best.confidence.C, 2)} < ${W().thr}` +
+      (best.rtt_ratio < 1 && best.delta_goodness < 0 ? " (faster but much less bandwidth)" :
+       best.rtt_ratio > 1 ? " (slower)" : "") + (best.confidence.constraint === "violates" ? ", breaks loss budget" : "");
+    else why = ex.verdict;
+    return `<div class="hitem ${t.swap ? "swap" : ""} ${S.selTour === t.id ? "sel" : ""}" data-id="${t.id}">
+      <b>#${t.id}</b> <span class="muted">${fmt(t.t, 0)} s, ${esc(t.trigger)}</span><br>
+      ${t.swap ? `<b style="color:#7dffb0">SWITCH ${esc(t.swap.from)} -&gt; ${esc(t.swap.to)}</b> <span class="pathchip">${pathTxt(t.swap.path)}</span>`
+               : `<span>${esc(t.result)}</span>`}
+      <div class="why">${why}</div></div>`;
+  }).join("");
+  box.querySelectorAll(".hitem").forEach((el) => el.addEventListener("click", () => {
+    S.selTour = +el.dataset.id; renderTournament(); renderHistory(); }));
+}
+
+// ------------------------------------------------------------ controls --
+function renderControls() {
+  $("controlCard").style.display = S.live && S.replayIdx === null ? "" : "none";
+  const sel = $("dLink");
+  if (S.topo && !sel.options.length)
+    swLinks(S.topo).forEach((l) => sel.add(new Option(`${l.a}-${l.b} (${l.cfg.bw} Mb/s)`, `${l.a}-${l.b}`)));
+  const shaped = Object.entries(S.netem || {}).filter(([, v]) => !v.restored);
+  $("netemBox").innerHTML = shaped.length ? "Manual shaping active: " + shaped.map(([k, v]) =>
+    `${esc(k)} ${fmt(v.loss_pct, 0)}% loss ${fmt(v.delay_ms, 0)} ms`).join(", ") : "";
+}
+document.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", async () => {
+  const act = b.dataset.act, body = { action: act };
+  if (act === "congest") body.rate_mbps = +$("cRate").value;
+  if (act === "degrade" || act === "repair") { body.link = $("dLink").value; body.loss_pct = +$("dLoss").value; body.delay_ms = +$("dDelay").value; }
+  if (act === "stop" && !confirm("Stop the experiment? The engine finishes its current probe frame, then everything shuts down and the report is written.")) return;
+  try {
+    b.disabled = true;
+    await api(`/api/control/${S.run}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    $("ctlMsg").textContent = `${act} sent at ${new Date().toLocaleTimeString()}`;
+  } catch (e) { toast("Control failed: " + e.message, 6000); }
+  finally { b.disabled = false; }
+}));
+
+// --------------------------------------------------------------- data --
+async function loadRuns() {
+  S.runs = (await api("/api/runs")).filter((r) => r.scenario !== "live");   // live runs: /live
+  const sel = $("runSel"), cur = sel.value;
+  sel.innerHTML = "";
+  S.runs.slice().sort((a, b) => (b.live - a.live) || (b.mtime - a.mtime)).forEach((r) =>
+    sel.add(new Option(`${r.name}${r.live ? " (live)" : ""}${r.scenario ? " - " + r.scenario : ""}`, r.name)));
+  if (cur && S.runs.find((r) => r.name === cur)) sel.value = cur;
+}
+async function openRun(name) {
+  S.run = name; S.selTour = null; S.samples = []; S.flows = []; S.traffic = []; S.netem = {};
+  const d = await api(`/api/run/${name}`);
+  S.live = d.live; S.topo = d.topology; S.timeline = d.timeline || []; S.events = d.events || [];
+  S.tournaments = d.tournaments || []; S.status = d.status;
+  S.replayIdx = (!S.live && S.timeline.length) ? S.timeline.length - 1 : null;
+  if (S.live) S.samples = S.timeline.map((e) => ({ t: e.engine_t, links: e.links }));   // history so far
+  $("replayBar").style.display = !S.live && S.timeline.length ? "" : "none";
+  $("slider").max = Math.max(0, S.timeline.length - 1); $("slider").value = $("slider").max;
+  $("dLink").innerHTML = "";
+  buildGraph(); renderAll();
+}
+async function pollLive() {
+  if (!S.run || !S.live) return;
+  try {
+    const d = await api(`/api/live/${S.run}?since=${S.tournaments.length}`);
+    S.status = d.status || S.status; S.events = d.events || S.events;
+    if (d.tournaments && d.tournaments.length) {
+      const known = new Set(S.tournaments.map((t) => t.id));
+      d.tournaments.forEach((t) => { if (!known.has(t.id)) { S.tournaments.push(t);
+        if (t.swap) toast(`Switched ${t.swap.from} -> ${t.swap.to} (${pathTxt(t.swap.path)})`, 6000); } });
+    }
+    S.flowsOk = d.flows ? d.flows.ok : false;
+    S.flows = d.flows && d.flows.ok ? d.flows.rates : [];
+    S.traffic = d.traffic || []; S.netem = d.netem || {};
+    if (S.status && S.status.links) {
+      const links = {}; S.status.links.forEach((l) => (links[l.link] = { delay_ms: l.delay_ms }));
+      const last = S.samples[S.samples.length - 1];
+      if (!last || last.t !== S.status.t) S.samples.push({ t: S.status.t, links });
+      if (S.samples.length > 900) S.samples.shift();
+    }
+    if (!d.live) { S.live = false; toast("Run finished. Reloading it as a replay."); await loadRuns(); await openRun(S.run); return; }
+    renderAll();
+  } catch (e) { $("graphNote").textContent = "dashboard server unreachable: " + e.message; }
+}
+function renderAll() {
+  if (!S.topo) return;
+  updateHeader(); updateGraph(); updateTables(); updateDelayChart(); renderTournament(); renderHistory(); renderControls();
+}
+
+// -------------------------------------------------------------- replay --
+$("slider").addEventListener("input", () => { S.replayIdx = +$("slider").value; renderAll(); updateSliderLbl(); });
+function updateSliderLbl() { const e = S.timeline[S.replayIdx]; $("sliderLbl").textContent = e ? `${fmt(e.engine_t, 0)} s / ${fmt(S.timeline[S.timeline.length - 1].engine_t, 0)} s` : "-"; }
+$("playBtn").addEventListener("click", () => {
+  S.playing = !S.playing; $("playBtn").textContent = S.playing ? "pause" : "play";
+  if (S.playing && S.replayIdx >= S.timeline.length - 1) S.replayIdx = 0;
+});
+setInterval(() => {
+  if (!S.playing || S.replayIdx === null) return;
+  const step = +$("speedSel").value / 2;   // timeline samples are ~2 s apart, tick = 0.5 s
+  S.replayIdx = Math.min(S.timeline.length - 1, S.replayIdx + Math.max(1, Math.round(step / 2)));
+  $("slider").value = S.replayIdx; updateSliderLbl(); renderAll();
+  if (S.replayIdx >= S.timeline.length - 1) { S.playing = false; $("playBtn").textContent = "play"; }
+}, 500);
+
+$("runSel").addEventListener("change", () => openRun($("runSel").value));
+$("showMon").addEventListener("change", () => { placeAll(); updateGraph(); });
+$("resetLayout").addEventListener("click", () => { localStorage.removeItem(layoutKey()); buildGraph(); updateGraph(); });
+
+// ---------------------------------------------------------------- boot --
+(async function boot() {
+  try {
+    S.cfg = await api("/api/config");
+    await loadRuns();
+    if (!S.runs.length) { $("graphNote").textContent = "no runs in results/ yet"; return; }
+    const want = new URLSearchParams(location.search).get("run");   // ?run=<name>
+    if (want && S.runs.find((r) => r.name === want)) $("runSel").value = want;
+    await openRun($("runSel").value);
+    updateSliderLbl();
+  } catch (e) { toast("Cannot reach the dashboard server: " + e.message, 10000); }
+  setInterval(pollLive, 1000);
+  setInterval(async () => {         // pick up a newly started live run
+    const before = S.runs.map((r) => r.name + r.live).join();
+    try { await loadRuns(); } catch (e) { return; }
+    const live = S.runs.find((r) => r.live);
+    if (live && !S.live && S.runs.map((r) => r.name + r.live).join() !== before) {
+      $("runSel").value = live.name; toast(`Live run ${live.name} started`); openRun(live.name);
+    }
+  }, 5000);
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

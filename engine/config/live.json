@@ -1,0 +1,39 @@
+{
+  "_comment": "Live mode (real PC traffic, nothing rerouted). Paths relative to engine/. See README 'Live mode'.",
+  "model": "models/v3/regressor.json",
+  "scaler": "models/v3/scaler_regressor.json",
+  "normalization": "models/v3/normalization.json",
+  "fifo": "/tmp/are_live_tshark",
+  "python": "/mnt/c/Python314/python.exe",
+  "winprobe": "live/winprobe.py",
+  "iface": "Wi-Fi",
+  "anchors": ["8.8.8.8", "2001:4860:4860::8888"],
+  "duration_s": 1800,
+  "sweep_period_s": 5,
+  "warmup_sweeps": 3,
+  "max_destinations": 8,
+  "min_bytes60": 20000,
+  "max_routes": 40,
+  "access_mbps": 100,
+  "tournament_period_s": 90,
+  "trigger_cooldown_s": 20,
+  "max_ttl": 24,
+  "probes_per_ttl": 2,
+  "probe_gap_ms": 3,
+  "probe_timeout_ms": 1000,
+
+  "cost_weights": { "Wd": 1.0, "Wl": 1.0, "Wb": 1.0, "Wh": 0.3 },
+  "goodness_weights": { "W_hops": -0.5, "W_bw": 1.0, "W_latency": -1.0, "W_tp": 1.0 },
+
+  "decision": {
+    "w_eta": 0.40, "w_ci": 0.35, "w_g": 0.25,
+    "ci_scale": 0.05, "g_scale": 1.0,
+    "threshold": 0.70, "alpha": 0.05, "dwell_s": 30,
+    "loss_budget": 0.03, "rtt_budget_ms": 1000
+  },
+
+  "probe": {
+    "frames": 10, "blocks": 5, "pings": 8,
+    "ping_interval_ms": 25
+  }
+}

@@ -1,0 +1,344 @@
+{
+  "active_algorithm": "A*",
+  "active_path": [
+    "s1",
+    "s3",
+    "s6"
+  ],
+  "dwell_remaining_s": 0.0,
+  "flow_mods": {
+    "failed": 0,
+    "sent": 1028
+  },
+  "ingestion": {
+    "empty_ack_rtt": 322046,
+    "lines": 343948,
+    "parsed": 343942,
+    "peers": {
+      "10.0.0.2": {
+        "ack_rtt_ema_ms": 21.367775704643826,
+        "ack_rtt_min_ms": 8.185282,
+        "ack_rtt_samples": 13685,
+        "estimated_hops": 3,
+        "packets_in": 16701,
+        "packets_out": 310814,
+        "rate_in_mbps": 0.032141772157359784,
+        "rate_out_mbps": 0.03292571781973442
+      },
+      "10.0.0.3": {
+        "ack_rtt_ema_ms": 11.05211523521856,
+        "ack_rtt_min_ms": 10.0424,
+        "ack_rtt_samples": 8171,
+        "estimated_hops": 2,
+        "packets_in": 8193,
+        "packets_out": 8234,
+        "rate_in_mbps": 0.021119994804478598,
+        "rate_out_mbps": 1.6536475932024821
+      }
+    }
+  },
+  "last_tournament": {
+    "algorithms": [
+      {
+        "J": -0.5387301904493003,
+        "algorithm": "Dijkstra",
+        "path": [
+          "s1",
+          "s2",
+          "s6"
+        ],
+        "predicted": {
+          "bottleneck_bw_mbps": 9.996122591439354,
+          "delay_ms": 4.214597855002815,
+          "efficiency": 1.0,
+          "hops": 2,
+          "loss": 0.0,
+          "throughput_mbps": 9.996122591439354,
+          "w_link_sum": 0.0008625865448266268
+        },
+        "runtime_ms": 0.01505799991718959
+      },
+      {
+        "J": -0.5387301904493003,
+        "algorithm": "A*",
+        "path": [
+          "s1",
+          "s2",
+          "s6"
+        ],
+        "predicted": {
+          "bottleneck_bw_mbps": 9.996122591439354,
+          "delay_ms": 4.214597855002815,
+          "efficiency": 1.0,
+          "hops": 2,
+          "loss": 0.0,
+          "throughput_mbps": 9.996122591439354,
+          "w_link_sum": 0.0008625865448266268
+        },
+        "runtime_ms": 0.020135000340815168
+      },
+      {
+        "J": -2.553319437928132,
+        "algorithm": "ACO",
+        "path": [
+          "s1",
+          "s3",
+          "s6"
+        ],
+        "predicted": {
+          "bottleneck_bw_mbps": 82.59932805773525,
+          "delay_ms": 10.252686108340821,
+          "efficiency": 1.0,
+          "hops": 2,
+          "loss": 0.0,
+          "throughput_mbps": 82.59932805773525,
+          "w_link_sum": 0.00847206637263298
+        },
+        "runtime_ms": 1.3928620001024683
+      },
+      {
+        "J": -2.553319437928132,
+        "algorithm": "GA",
+        "path": [
+          "s1",
+          "s3",
+          "s6"
+        ],
+        "predicted": {
+          "bottleneck_bw_mbps": 82.59932805773525,
+          "delay_ms": 10.252686108340821,
+          "efficiency": 1.0,
+          "hops": 2,
+          "loss": 0.0,
+          "throughput_mbps": 82.59932805773525,
+          "w_link_sum": 0.00847206637263298
+        },
+        "runtime_ms": 2.445794999403006
+      }
+    ],
+    "arms": [
+      {
+        "bottleneck_bw_mbps": 97.84596282591261,
+        "efficiency": 1.0,
+        "frame_log10_rtt": [
+          1.3140421701835965,
+          1.3070948114343761,
+          1.3080949465604728,
+          1.3082731129173144,
+          1.3087161020408564,
+          1.3084339175483684,
+          1.313507174752939,
+          1.3128022264759545,
+          1.3142778192819642,
+          1.3121618088208407
+        ],
+        "goodness": 4.567556697329333,
+        "incumbent": true,
+        "label": "[inc] A*+ACO+GA",
+        "mean_rtt_ms": 20.45568672500001,
+        "micro_across_block_var": 6.109553055674846e-06,
+        "micro_within_block_var": 5.622969730583071e-05,
+        "path": [
+          "s1",
+          "s3",
+          "s6"
+        ],
+        "recv": 400,
+        "sent": 400,
+        "throughput_mbps": 97.84596282591261,
+        "ttl_switch_hops": 3,
+        "valid_frames": 10
+      },
+      {
+        "bottleneck_bw_mbps": 9.979675353996473,
+        "efficiency": 1.0,
+        "frame_log10_rtt": [
+          0.9175016736233411,
+          0.9186302835732111,
+          0.9227160043052427,
+          0.9185041224122736,
+          0.9236790651991612,
+          0.929732701342122,
+          0.9338923387867331,
+          0.9408643767984997,
+          0.9316163197837467,
+          0.9362301284119564
+        ],
+        "goodness": -0.9438852988733407,
+        "incumbent": false,
+        "label": "Dijkstra+A*",
+        "mean_rtt_ms": 8.461644369999995,
+        "micro_across_block_var": 1.0960042928761129e-05,
+        "micro_within_block_var": 3.660439779728268e-05,
+        "path": [
+          "s1",
+          "s2",
+          "s6"
+        ],
+        "recv": 400,
+        "sent": 400,
+        "throughput_mbps": 9.979675353996473,
+        "ttl_switch_hops": 3,
+        "valid_frames": 10
+      }
+    ],
+    "duration_s": 19.658294765999926,
+    "id": 4,
+    "incumbent": {
+      "algorithm": "A*",
+      "path": [
+        "s1",
+        "s3",
+        "s6"
+      ]
+    },
+    "omnibus_rm_anova": {
+      "F": 28173.194783333995,
+      "df1": 1,
+      "df2": 9,
+      "eta2_partial": 0.9996806494288613,
+      "p": 4.808846580645743e-17,
+      "subjects": 10
+    },
+    "result": "keep A* (no challenger passed)",
+    "t": 273.6728543199997,
+    "tests": [
+      {
+        "F": 28173.194783333995,
+        "challenger": "Dijkstra+A*",
+        "ci_log10": [
+          -0.38857097613331093,
+          -0.37823643902276805
+        ],
+        "confidence": {
+          "C": 0.4998722597715445,
+          "constraint": "",
+          "passes": false,
+          "s_ci": 1.0,
+          "s_eta": 0.9996806494288613,
+          "s_g": -1.0,
+          "significant": true
+        },
+        "delta_goodness": -5.511441996202674,
+        "df1": 1,
+        "df2": 9,
+        "eta2_partial": 0.9996806494288613,
+        "mean_diff_log10": -0.3834037075780395,
+        "p": 4.808846580645743e-17,
+        "p_holm": 4.808846580645743e-17,
+        "rtt_ratio": 0.41361501152047664,
+        "rtt_ratio_ci": [
+          0.4087229496386139,
+          0.4185656271720192
+        ]
+      }
+    ],
+    "trigger": "periodic"
+  },
+  "links": [
+    {
+      "avail_bw_mbps": 9.992587594034436,
+      "base_delay_ms": 2.16778952504,
+      "capacity_mbps": 10.0,
+      "delay_ms": 2.1836147982457623,
+      "jitter_ms": 0.050488274455952234,
+      "link": "s1-s2",
+      "loss": 1.016941249443347e-25,
+      "util": 0.0007412405965563197,
+      "w_link": 0.0004312932724133134
+    },
+    {
+      "avail_bw_mbps": 99.53141752483366,
+      "base_delay_ms": 5.18168232552,
+      "capacity_mbps": 100.0,
+      "delay_ms": 5.1873213229163735,
+      "jitter_ms": 0.04379108310845155,
+      "link": "s1-s3",
+      "loss": 0.0,
+      "util": 0.004685824751663411,
+      "w_link": 0.00423603318631649
+    },
+    {
+      "avail_bw_mbps": 99.99614305720593,
+      "base_delay_ms": 7.20139703352,
+      "capacity_mbps": 100.0,
+      "delay_ms": 7.2073087760286985,
+      "jitter_ms": 0.039624372548275916,
+      "link": "s1-s4",
+      "loss": 0.0,
+      "util": 3.856942794080603e-05,
+      "w_link": 0.00423603318631649
+    },
+    {
+      "avail_bw_mbps": 49.99614305731888,
+      "base_delay_ms": 3.15481761152,
+      "capacity_mbps": 50.0,
+      "delay_ms": 3.1812770470937934,
+      "jitter_ms": 0.03054718978103644,
+      "link": "s2-s3",
+      "loss": 0.0,
+      "util": 7.713885362239605e-05,
+      "w_link": 0.0
+    },
+    {
+      "avail_bw_mbps": 9.992591261262639,
+      "base_delay_ms": 2.1368442096,
+      "capacity_mbps": 10.0,
+      "delay_ms": 2.176193141750826,
+      "jitter_ms": 0.053227890677991746,
+      "link": "s2-s6",
+      "loss": 0.0,
+      "util": 0.00074087387373605,
+      "w_link": 0.0004312932724133134
+    },
+    {
+      "avail_bw_mbps": 49.99614305728794,
+      "base_delay_ms": 4.15772634568,
+      "capacity_mbps": 50.0,
+      "delay_ms": 4.167852279754531,
+      "jitter_ms": 0.03614792899884057,
+      "link": "s3-s5",
+      "loss": 0.0,
+      "util": 7.713885424122843e-05,
+      "w_link": 0.0
+    },
+    {
+      "avail_bw_mbps": 99.56519186387989,
+      "base_delay_ms": 5.1447718151999995,
+      "capacity_mbps": 100.0,
+      "delay_ms": 5.165053566800382,
+      "jitter_ms": 0.032769490705337745,
+      "link": "s3-s6",
+      "loss": 0.0,
+      "util": 0.0043480813612011004,
+      "w_link": 0.00423603318631649
+    },
+    {
+      "avail_bw_mbps": 99.99614305647,
+      "base_delay_ms": 7.161196777280002,
+      "capacity_mbps": 100.0,
+      "delay_ms": 7.184617002339975,
+      "jitter_ms": 0.033562494357647264,
+      "link": "s4-s5",
+      "loss": 0.0,
+      "util": 3.856943529985785e-05,
+      "w_link": 0.00423603318631649
+    },
+    {
+      "avail_bw_mbps": 99.99614305501488,
+      "base_delay_ms": 7.154783378079999,
+      "capacity_mbps": 100.0,
+      "delay_ms": 7.169510666875228,
+      "jitter_ms": 0.056627512202589075,
+      "link": "s5-s6",
+      "loss": 0.0,
+      "util": 3.856944985115089e-05,
+      "w_link": 0.00423603318631649
+    }
+  ],
+  "phase": "finished",
+  "swaps": 1,
+  "t": 300.31451666700013,
+  "telemetry_sweeps": 152,
+  "tournaments": 4
+}

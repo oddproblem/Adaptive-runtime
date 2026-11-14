@@ -1,0 +1,27 @@
+# build and cache output
+__pycache__/
+*.pyc
+build/
+*.o
+*.a
+
+# editor / assistant workspace config
+.vscode/
+.kiro/
+
+# older versions and local backups
+_backup_before_v3/
+6G-Routing-Engine-v1.0/
+6G-Routing-Engine-v1.0.zip
+cap-2_*.zip
+
+# scratch files
+_*
+engine/_*
+
+# run output (regenerate with run_in_wsl.ps1 / run_live.ps1). Keep the folder note
+# and the two verified reference runs that the README quotes.
+results/*
+!results/README.md
+!results/congestion/
+!results/loss/

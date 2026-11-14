@@ -1,0 +1,66 @@
+I want it like
+it will send packets, they will go from my pc to router to isp, basically whereever the packet goes, all the data is captured, like if I am using hotspot from phone to connect to internet, the packets will go through my phone right? so it will also show what am I doing on my phone, using insta, reddit or whatever website
+
+i want to make a project that uses ML, and changes algorithm used for data forwarding in real time. Adaptime runtime. THe ML is the novelty of the proejct, it should be fast and great. as Dijkstra is the goated default algo, I think algos that use meta heuristics can make it better, bring us closer to 6G,
+i have a few things in mind about it, lemme dump it for you
+Use tshark to ingest data, packet analysis engine to extract meta data, meta data will be sent to two layers weight calculation (take throughput from packet)and goodness finding( bandwidth* efficiency for throughput)
+Li and liu paper read
+Bottleneck Bandwidth, Latency
+Use Regression model , avoid reinforcement to calculate proper weight
+This is actually my core engine
+Backend e ekta array of goodness create hobe, output will belong to each packet, create small blocks of packets(5-8 packs), first few packets will be test packet, this packet will be some pre decided ping commands, they will hit popular ips, 5 packets for each frame, 10 pings. Use Anova on these packets, create frame to frame and packet to packet, use anova. Do anova again. To calculate variance. 
+Final decision layer after this, which will calculate confidence. 
+Per ping only 1-2 will be retrieved 
+10 frames from each algorithm 
+From this output, do anova step
+
+implementation.md1. Zero-Copy Packet Ingestion Pipeline (tshark -> C++)
+To meet the ultra-low latency requirements of 6G adaptive routing, disk-based packet capture must be completely avoided. The system uses a continuous named pipe (FIFO) directly mapped to kernel memory buffers.   System Setup: Create a named pipe in Linux using mkfifo /tmp/tshark_stream.tshark Daemon: Run tshark in the background, bound to the active interface. Apply a Berkeley Packet Filter (BPF) to drop data payloads and pipe only the necessary headers to the FIFO.   Crucially, you must now extract the ip.ttl (Time to Live) field, which the C++ engine will use to mathematically derive the Hop Count for your formula.Command: tshark -i eth0 -f "tcp or icmp" -T fields -e frame.time_epoch -e ip.src -e ip.dst -e ip.ttl -e tcp.analysis.ack_rtt -e frame.len -l > /tmp/tshark_streamC++ Ingestion Thread: A highly optimized, asynchronous C++ thread reads the /tmp/tshark_stream and parses the delimited text into a PacketMetadata struct in memory.2. Core ML Engine & Goodness Calculation (C++)
+The central processing unit of your engine handles deterministic machine learning inference and tracks the historical path desirability.XGBoost Inference: The C++ backend loads your offline-trained regression model via the XGBoost C API (XGBoosterPredict) to calculate the dynamic link weight ($W_{link}$) in single-digit microseconds, completely avoiding Python's execution overhead.   Goodness Calculation: For every parsed packet, the engine calculates the multi-dimensional Goodness score based on your specific formula:$Goodness=(W_{hops}\cdot Hops)+(W_{bw}\cdot Bandwidth)+(W_{latency}\cdot Latency)+(W_{tp}\cdot(Bandwidth\cdot Efficiency))$Backend Array: The calculated scalar value is stored in a thread-safe circular ring buffer (e.g., std::deque), acting as the historical baseline for the statistical decision layer.3. Active Network Probing Mechanism
+To evaluate alternative algorithms (like A* or Ant Colony Optimization) against the baseline Dijkstra safely.Generation: The C++ engine triggers discrete blocks of 5 to 8 ICMP Echo Requests (pings) directed at highly available, geographically distributed target IPs.   Retrieval Validation: To prevent the engine from stalling during network congestion, only 1 to 2 successful ICMP responses are required to consider a packet block valid.Frame Structure: The system groups 5 valid blocks into a single logical "Test Frame." Exactly 10 frames are routed using the active algorithm, and 10 frames are routed using the shadowed meta-heuristic algorithm.4. Statistical Variance Layer (Dual-ANOVA)
+The statistical engine performs real-time mathematical evaluations of the routing stability without relying on simple, flawed averages.Packet-to-Packet (Micro-variance): Calculates the variance of latency and throughput within a single packet block to quantify immediate link jitter.   Frame-to-Frame (Macro-variance): Executes a repeated-measures ANOVA to compare the performance of the 10 Dijkstra frames against the 10 alternative algorithm frames.   Significance & Effect Size: Calculates the F-statistic to prove statistical significance and the $\eta^2$ (Eta Squared) to measure the absolute magnitude of the performance difference.   5. Final Decision Layer & SDN Swap
+This layer acts as the ultimate arbiter, triggering the algorithmic transition only when mathematically justified.Confidence Score: Synthesizes the statistical outputs using the formula:$C=(W_{\alpha}\cdot\eta^2)+(W_{\beta}\cdot(1-p))+(W_{\gamma}\cdot\Delta Goodness)$SDN Integration: If $C>C_{threshold}$, the C++ engine fires an asynchronous HTTP POST request to your Software-Defined Networking (SDN) Controller (e.g., Ryu or ONOS).Real-time Swap: The SDN controller immediately pushes new OpenFlow rules to your switches, deprecating Dijkstra and transitioning all active traffic to the winning meta-heuristic seamlessly.engine_config.jsonJSON{
+  "system_config": {
+    "tshark_pipe_path": "/tmp/tshark_stream",
+    "network_interface": "eth0",
+    "bpf_filter": "tcp or icmp",
+    "buffer_size_mb": 128
+  },
+  "ml_engine_config": {
+    "xgboost_model_path": "/models/routing_weights_v1.bin",
+    "inference_threads": 4,
+    "goodness_history_size": 10000,
+    "features": [
+      "frame.time_epoch",
+      "ip.src",
+      "ip.dst",
+      "ip.ttl",
+      "tcp.analysis.ack_rtt",
+      "frame.len"
+    ],
+    "goodness_formula_weights": {
+      "W_hops": -2.5,
+      "W_bandwidth": 1.0,
+      "W_latency": -1.5,
+      "W_throughput": 1.2
+    }
+  },
+  "active_probing_config": {
+    "target_ips": ["8.8.8.8", "1.1.1.1", "9.9.9.9", "1.0.0.1"],
+    "packets_per_block": 8,
+    "required_returns_per_block": 2,
+    "blocks_per_frame": 5,
+    "frames_per_algorithm": 10,
+    "shadow_algorithms": ["A_Star", "Ant_Colony_Optimization", "Genetic_Algorithm"]
+  },
+  "decision_layer_config": {
+    "anova_alpha_level": 0.05,
+    "confidence_weights": {
+      "weight_eta_squared": 0.4,
+      "weight_statistical_certainty": 0.3,
+      "weight_goodness_differential": 0.3
+    },
+    "confidence_threshold": 0.85,
+    "sdn_controller_endpoint": "http://127.0.0.1:8080/stats/flowentry/add"
+  }
+}

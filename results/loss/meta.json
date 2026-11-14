@@ -1,0 +1,9 @@
+{
+  "engine_start": 1794598074.9200492,
+  "congestion_start": 1794598116.5575593,
+  "udp_mbps": 6.0,
+  "scenario": "loss",
+  "loss_pct": 15.0,
+  "event_delay_ms": 2.0,
+  "duration": 240
+}
