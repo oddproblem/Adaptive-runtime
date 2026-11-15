@@ -53,8 +53,11 @@ public:
     // Returns false if `progress` asked to abort.
     bool run(std::vector<Arm>& arms, const std::function<void(const std::string&)>& log,
              const Progress& progress = nullptr);
+    // non-empty when run() returned false because of an SDN failure (not a stop request)
+    const std::string& error() const { return error_; }
 
 private:
+    std::string error_;
     SdnController& sdn_;
     IcmpProber& prober_;
     const Host& src_;

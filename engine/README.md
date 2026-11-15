@@ -96,7 +96,15 @@ powershell -ExecutionPolicy Bypass -File engine\run_in_wsl.ps1 interactive   # y
 powershell -ExecutionPolicy Bypass -File engine\run_in_wsl.ps1 dashboard     # replay finished runs
 ```
 
-Inside Linux/WSL as root: `bash engine/scripts/run.sh [congestion|loss]`.
+Inside Linux/WSL as root: `bash engine/scripts/run.sh [congestion|loss|transient|interactive]`.
+`transient` is congestion that appears at +40 s and disappears at +120 s: it tests
+the swap away from the congested path and the recovery back to the faster one.
+
+Goodness bandwidth is `min(bottleneck bandwidth, headroom x measured demand)`
+(`goodness_demand_headroom` = 2 in `config/engine_v3.json`, 0 = raw bottleneck
+bandwidth). Capacity far beyond what the traffic can use is not a benefit, so a
+10 Mb/s path that carries a 2 Mb/s load is no longer penalised against a 100 Mb/s
+path. The Goodness formula itself is unchanged.
 
 ### Live dashboard
 

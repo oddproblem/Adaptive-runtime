@@ -28,7 +28,8 @@ def get(p):
 def ctl(action, **kw):
     body = dict(action=action, **kw)
     req = urllib.request.Request(DASH + f"/api/control/{RUN}", data=json.dumps(body).encode(),
-                                 headers={"Content-Type": "application/json"}, method="POST")
+                                 headers={"Content-Type": "application/json",
+                                          "X-ARE-Token": get("/api/token")["token"]}, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             return json.load(r)

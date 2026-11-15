@@ -44,6 +44,7 @@ struct RouteRec {
     int family = 4;
     int dest_ttl = -1;                 // smallest TTL that got the echo reply
     int last_resp_ttl = 0;             // deepest TTL that ever answered
+    int dest_miss = 0;                 // consecutive sweeps without an echo reply
     std::map<int, std::map<std::string, HopRec>> hops;   // ttl -> responder -> stats
     std::map<int, double> succ_ema;    // reply ratio per TTL (any responder)
     long sweeps = 0;

@@ -90,7 +90,8 @@ public:
 private:
     void readLoop();
     void account(const LivePacket& p);
-    std::set<std::string> local_;
+    std::set<std::string> local_;              // canonical text of the local addresses
+    std::set<uint64_t> local_v6_net_;          // their IPv6 /64 prefixes (binary)
     std::string fifo_;
     std::atomic<bool> running_{false};
     std::thread th_;
@@ -103,5 +104,6 @@ private:
 };
 
 bool isPublicIp(const std::string& ip);
+std::string canonIp(const std::string& ip);   // text form of the binary address
 
 }  // namespace are

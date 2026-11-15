@@ -19,4 +19,4 @@ if (-not $NoBrowser) {
         }
     } | Out-Null
 }
-wsl.exe -u root -- bash -c "tr -d '\r' < '$linux/scripts/run.sh' > /tmp/are_run.sh && bash /tmp/are_run.sh $Scenario"
+wsl.exe -u root -- bash -c "tr -d '\r' < '$linux/scripts/run.sh' > /tmp/are_run.sh && ARE_ENGINE_DIR='$linux' bash /tmp/are_run.sh $Scenario"

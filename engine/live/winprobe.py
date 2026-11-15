@@ -164,7 +164,7 @@ def run_batch(msg):
         emit({"bid": bid, "done": True})
         return
 
-    def one(p):
+    def one(p, late_ms=0.0):
         try:
             st, frm, rtt = probe(p["dst"], p.get("ttl", 64), p.get("to", 1000))
         except Exception as e:     # bad address etc.
@@ -175,6 +175,8 @@ def run_batch(msg):
             out["from"] = frm
         if rtt is not None:
             out["rtt"] = round(rtt, 4)
+        if late_ms > 5.0:
+            out["late"] = round(late_ms, 1)      # sent later than scheduled (diagnostic)
         emit(out)
         with lock:
             remaining[0] -= 1
@@ -184,10 +186,15 @@ def run_batch(msg):
 
     def scheduler():
         for p in sorted(probes, key=lambda x: x.get("at", 0)):
-            wait = t_start + p.get("at", 0) / 1000.0 - time.perf_counter()
-            if wait > 0:
-                time.sleep(wait)
-            POOL.submit(one, p)
+            target = t_start + p.get("at", 0) / 1000.0
+            # time.sleep() can overshoot by the OS timer tick (up to ~15 ms on Windows):
+            # sleep only until 2 ms before the target, then spin for the rest
+            wait = target - time.perf_counter()
+            if wait > 0.002:
+                time.sleep(wait - 0.002)
+            while time.perf_counter() < target:
+                pass
+            POOL.submit(one, p, (time.perf_counter() - target) * 1000.0)
 
     threading.Thread(target=scheduler, daemon=True).start()
 

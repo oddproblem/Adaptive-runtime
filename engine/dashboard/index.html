@@ -174,10 +174,17 @@ function toast(msg, ms = 3500) {
   const t = $("toast"); t.textContent = msg; t.style.display = "block";
   clearTimeout(toast._h); toast._h = setTimeout(() => (t.style.display = "none"), ms);
 }
+let CSRF_TOKEN = null;   // POSTs must carry the per-server token (only same-origin pages can read it)
 async function api(path, opts) {
+  opts = opts || {};
+  const post = (opts.method || "GET") === "POST";
+  if (post) {
+    if (!CSRF_TOKEN) CSRF_TOKEN = (await (await fetch("/api/token")).json()).token;
+    opts.headers = Object.assign({}, opts.headers, { "X-ARE-Token": CSRF_TOKEN });
+  }
   const r = await fetch(path, opts);
   const j = await r.json();
-  if (!r.ok) throw new Error(j.error || r.statusText);
+  if (!r.ok) { if (post) CSRF_TOKEN = null; throw new Error(j.error || r.statusText); }
   return j;
 }
 
@@ -239,14 +246,17 @@ function snapshot() {
     const e = S.timeline[S.replayIdx];
     const links = {};
     Object.entries(e.links || {}).forEach(([k, v]) => (links[k] = v));
+    // runs recorded before the timeline carried these fields show "-" instead of the final values
     return { t: e.engine_t, links, active: e.path, algo: e.active, phase: e.phase, campaign: null,
-             ingestion: S.status && S.status.ingestion, swaps: e.swaps };
+             ingestion: e.ingestion || null, swaps: e.swaps, flow_mods: e.flow_mods || null,
+             dwell: e.dwell_remaining_s ?? null };
   }
   const st = S.status || {};
   const links = {};
   (st.links || []).forEach((l) => (links[l.link] = l));
   return { t: st.t, links, active: st.active_path, algo: st.active_algorithm, phase: st.phase,
-           campaign: st.campaign && st.campaign.arms ? st.campaign : null, ingestion: st.ingestion, swaps: st.swaps };
+           campaign: st.campaign && st.campaign.arms ? st.campaign : null, ingestion: st.ingestion, swaps: st.swaps,
+           flow_mods: st.flow_mods || null, dwell: st.dwell_remaining_s ?? null };
 }
 function linkKey(a, b) {
   const l = (S.topo.links || []).find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
@@ -457,10 +467,10 @@ function updateHeader() {
   $("hPath").textContent = pathTxt(snap.active);
   const tours = S.tournaments.filter(visibleTour).length;
   $("hSwaps").textContent = `${snap.swaps ?? "-"} / ${tours}`;
-  $("hDwell").textContent = st.dwell_remaining_s > 0 && S.replayIdx === null ? fmt(st.dwell_remaining_s, 0) + " s" : "ready";
-  const ing = st.ingestion || {};
-  $("hTshark").textContent = ing.parsed !== undefined ? ing.parsed.toLocaleString() : "-";
-  $("hFlowmods").textContent = st.flow_mods ? `${st.flow_mods.sent} (${st.flow_mods.failed} failed)` : "-";
+  $("hDwell").textContent = snap.dwell === null || snap.dwell === undefined ? "-" : (snap.dwell > 0 ? fmt(snap.dwell, 0) + " s" : "ready");
+  const ing = snap.ingestion || {};
+  $("hTshark").textContent = ing.parsed !== undefined && ing.parsed !== null ? ing.parsed.toLocaleString() : "-";
+  $("hFlowmods").textContent = snap.flow_mods ? `${snap.flow_mods.sent} (${snap.flow_mods.failed} failed)` : "-";
   const b = $("modeBadge");
   if (S.replayIdx !== null) { b.className = "badge b-replay"; b.textContent = "REPLAY"; }
   else if (S.live) { b.className = "badge " + (snap.phase === "tournament" ? "b-tour" : "b-live");
@@ -484,10 +494,11 @@ function updateTables() {
     <th class="num">startup ms</th><th class="num">jitter ms</th><th class="num">loss %</th><th class="num">util %</th>
     <th class="num">avail BW</th><th class="num">W_link (ML)</th><th></th></tr>` + rows.join("");
 
-  const ing = (S.status && S.status.ingestion) || {};
-  $("ingestSummary").textContent = ing.lines !== undefined
-    ? `${ing.lines.toLocaleString()} lines read, ${ing.parsed.toLocaleString()} parsed, ` +
-      `${ing.empty_ack_rtt.toLocaleString()} with empty tcp.analysis.ack_rtt (handled as NaN)` : "no capture data";
+  const ing = snapshot().ingestion || {};     // replay: the values recorded at the slider time
+  $("ingestSummary").textContent = ing.lines !== undefined && ing.lines !== null
+    ? `${ing.lines.toLocaleString()} lines read, ${ing.parsed.toLocaleString()} parsed` +
+      (ing.empty_ack_rtt !== undefined ? `, ${ing.empty_ack_rtt.toLocaleString()} with empty tcp.analysis.ack_rtt (handled as NaN)` : "")
+    : "no capture data recorded for this point";
   const hb = hostByIp();
   const prow = Object.entries(ing.peers || {}).map(([ip, p]) => `<tr><td>${esc(hb[ip] || "?")}</td><td>${esc(ip)}</td>
     <td class="num">${p.packets_in.toLocaleString()}</td><td class="num">${p.packets_out.toLocaleString()}</td>

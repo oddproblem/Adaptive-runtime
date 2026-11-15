@@ -94,8 +94,12 @@ void LiveEngine::writeMeta(bool live) {
     json m = {{"scenario", "live"}, {"mode", "live"}, {"live", live}, {"runner_pid", getpid()},
               {"engine_start", wall_start_}, {"iface", cfg_.iface}, {"local_ips", cfg_.local_ips},
               {"duration", cfg_.duration_s}, {"access_mbps", cfg_.access_mbps}};
-    std::ofstream f(cfg_.results_dir + "/meta.json");
-    f << m.dump(2);
+    const std::string path = cfg_.results_dir + "/meta.json";
+    {
+        std::ofstream f(path + ".tmp");
+        f << m.dump(2);
+    }
+    std::rename((path + ".tmp").c_str(), path.c_str());   // readers never see a half-written file
 }
 
 std::string LiveEngine::nameOf(const std::string& ip, const std::map<std::string, RemoteStats>& snap) const {
@@ -678,9 +682,26 @@ void LiveEngine::tournament(const std::string& reason, const std::string& d) {
     // composite measurement plan per arm
     std::vector<std::vector<Segment>> plans;
     std::vector<Arm> kept;
+    std::vector<std::string> plan_keys;
     for (auto& a : arms) {
         std::vector<Segment> segs;
         if (map_->plan(a.path, segs)) {
+            // Two paths that differ only inside a stretch where the routers never answered are
+            // measured by the very same probes: probing cannot tell them apart, and comparing
+            // a measurement with itself would only produce noise. Keep the first (the incumbent).
+            std::string key;
+            for (auto& g : segs)
+                key += g.route_dst + "|" + std::to_string(g.ttl_start) + "-" + std::to_string(g.ttl_end) +
+                       (g.end_echo ? "e" : "") + (g.passive ? "p" : "") + ";";
+            auto dup = std::find(plan_keys.begin(), plan_keys.end(), key);
+            if (dup != plan_keys.end()) {
+                size_t k = static_cast<size_t>(dup - plan_keys.begin());
+                log("  arm " + a.label + " is measured by exactly the same probes as arm " + kept[k].label +
+                    "; probing cannot tell them apart, merged");
+                jt["indistinguishable"].push_back({{"arm", a.label}, {"same_as", kept[k].label}});
+                continue;
+            }
+            plan_keys.push_back(key);
             json js = json::array();
             for (auto& s : segs)
                 js.push_back({{"route_dst", s.route_dst}, {"ttl_start", s.ttl_start}, {"ttl_end", s.ttl_end},
@@ -695,7 +716,21 @@ void LiveEngine::tournament(const std::string& reason, const std::string& d) {
         }
     }
     arms.swap(kept);
-    if (arms.size() < 2) { finish("only one measurable arm; no decision"); return; }
+    if (arms.size() < 2) {
+        bool merged = jt.contains("indistinguishable");
+        {
+            std::lock_guard<std::mutex> lk(state_mtx_);
+            dest_[d].verified = json({{"same_path", false}, {"indistinguishable", merged},
+                {"latency_pct", 0.0}, {"goodness_delta", 0.0}, {"J_delta", 0.0}, {"tournament", tournaments_},
+                {"t", t0 - t_start_},
+                {"note", merged ? "the engine's alternative differs from Dijkstra only where routers never answer; "
+                                  "probes cannot measure a difference (reported as 0%)"
+                                : "only one path could be measured"}}).dump();
+        }
+        finish(merged ? "no measurable difference: the alternative paths are indistinguishable by probing (0% verified)"
+                      : "only one measurable arm; no decision");
+        return;
+    }
 
     log("  probing " + std::to_string(arms.size()) + " arms x " + std::to_string(cfg_.probe.frames) +
         " frames x " + std::to_string(cfg_.probe.blocks) + " blocks x " + std::to_string(cfg_.probe.pings) +
@@ -728,6 +763,20 @@ void LiveEngine::tournament(const std::string& reason, const std::string& d) {
         log("  campaign aborted (stop requested); no decision taken");
         last_tournament_end_ = now_s();
         return;
+    }
+
+    // Routers rate-limit the ICMP "time exceeded" they generate. If an arm got almost no
+    // complete probe sets, its RTT would be a placeholder, not a measurement: say so and stop.
+    for (auto& a : arms) {
+        int nf = 0;
+        for (auto& f : a.frames) if (f.valid) ++nf;
+        if (nf < 3) {
+            log("  arm " + a.label + " has only " + std::to_string(nf) + "/" + std::to_string(cfg_.probe.frames) +
+                " usable frames (routers on its segments rate-limit ICMP); no decision");
+            jt["unmeasurable_arm"] = {{"arm", a.label}, {"valid_frames", nf}};
+            finish("no decision: too few probe replies on " + a.label + " (ICMP rate limiting by routers)");
+            return;
+        }
     }
 
     // Dual-ANOVA, Goodness, decision (same as the Mininet engine)

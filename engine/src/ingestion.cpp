@@ -71,18 +71,28 @@ bool Ingestion::start(int host_pid, const std::string& iface) {
         std::cerr << "[ingestion] mkfifo " << fifo_ << ": " << strerror(errno) << "\n";
         return false;
     }
+    // Everything the child needs is built BEFORE fork(): the reader thread is
+    // already running, so the child (a copy of a multi-threaded process) must not
+    // allocate. It only calls async-signal-safe functions: setpgid/open/dup2/exec.
+    const std::string pid_s = std::to_string(host_pid);
+    const std::string err_path = "/tmp/tshark_engine.err";
+    const char* argv[] = {"nsenter", "-t", pid_s.c_str(), "-n", "tshark", "-i", iface.c_str(),
+                          "-s", "96", "-T", "fields", "-e", "frame.time_epoch", "-e", "ip.src",
+                          "-e", "ip.dst", "-e", "ip.ttl", "-e", "tcp.analysis.ack_rtt",
+                          "-e", "frame.len", "-l", nullptr};
     running_ = true;
     th_ = std::thread([this] { readLoop(); });
 
     pid_t pid = fork();
     if (pid == 0) {
         setpgid(0, 0);
-        std::string cmd =
-            "exec nsenter -t " + std::to_string(host_pid) + " -n "
-            "tshark -i " + iface + " -s 96 -T fields -e frame.time_epoch -e ip.src -e ip.dst "
-            "-e ip.ttl -e tcp.analysis.ack_rtt -e frame.len -l > " + fifo_ +
-            " 2>/tmp/tshark_engine.err";
-        execl("/bin/sh", "sh", "-c", cmd.c_str(), static_cast<char*>(nullptr));
+        int out = open(fifo_.c_str(), O_WRONLY);
+        int err = open(err_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        if (out < 0 || err < 0) _exit(126);
+        dup2(out, STDOUT_FILENO);
+        dup2(err, STDERR_FILENO);
+        close(out); close(err);
+        execvp("nsenter", const_cast<char* const*>(argv));
         _exit(127);
     }
     tshark_pid_ = pid;

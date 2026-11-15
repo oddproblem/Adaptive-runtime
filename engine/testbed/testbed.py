@@ -174,16 +174,26 @@ class Testbed:
         if out.strip():
             raise RuntimeError(out.strip())
 
-    def flow_delete(self, b):
+    def flow_delete(self, b, strict=False):
+        """Ryu ofctl_rest semantics: /delete removes every flow matching the given
+        fields (cookie/match are filters); /delete_strict removes only the flow whose
+        match AND priority are identical (plus the cookie, if given)."""
         sw = self._sw(b["dpid"])
+        parts = []
         if "cookie" in b:
-            spec = f"cookie={int(b['cookie'])}/-1"
-        elif b.get("match"):
-            spec = ",".join(self._match(b["match"]))
-        else:
-            spec = ""
+            parts.append(f"cookie={int(b['cookie'])}/{int(b.get('cookie_mask', -1))}")
+        if strict:
+            if "priority" not in b:
+                raise ValueError("delete_strict needs an explicit priority")
+            parts.append(f"priority={int(b['priority'])}")
+        if b.get("match"):
+            parts += self._match(b["match"])
+        elif "cookie" not in b and not strict:
+            parts = []                      # no filter: delete everything (OpenFlow semantics)
+        spec = ",".join(parts)
+        flag = "--strict " if strict else ""
         with self.lock:
-            out = sw.cmd(f"ovs-ofctl -O OpenFlow13 del-flows {sw.name} {repr(spec) if spec else ''}")
+            out = sw.cmd(f"ovs-ofctl -O OpenFlow13 {flag}del-flows {sw.name} {repr(spec) if spec else ''}")
         if out.strip():
             raise RuntimeError(out.strip())
 
@@ -367,8 +377,10 @@ def handler(tb):
                 b = self._body()
                 if self.path == "/stats/flowentry/add":
                     tb.flow_add(b); return self._send(200, {"ok": True})
-                if self.path in ("/stats/flowentry/delete", "/stats/flowentry/delete_strict"):
+                if self.path == "/stats/flowentry/delete":
                     tb.flow_delete(b); return self._send(200, {"ok": True})
+                if self.path == "/stats/flowentry/delete_strict":
+                    tb.flow_delete(b, strict=True); return self._send(200, {"ok": True})
                 if self.path == "/traffic/start":
                     return self._send(200, tb.traffic_start(b))
                 if self.path == "/netem":

@@ -37,6 +37,10 @@ struct EngineConfig {
     double tournament_period_s = 90;
     double trigger_cooldown_s = 15;
     double trigger_loss = 0.03, trigger_util = 0.85, trigger_rtt_factor = 2.0;
+    // Goodness uses min(bottleneck bandwidth, headroom x measured demand) as the
+    // bandwidth of a path: capacity beyond what the traffic can use is not a
+    // benefit. 0 disables it (raw bottleneck bandwidth, as in the spec text).
+    double demand_headroom = 2.0;
     CostWeights cost;
     GoodnessWeights goodness;
     DecisionConfig decision;
@@ -55,7 +59,8 @@ private:
     std::string checkTrigger();
     void tournament(const std::string& reason);
     void installBaseline();
-    void swapTo(Algo algo, const Path& probe_path);
+    double demandMbps();             // measured h1->h2 offered load (tshark); 0 if idle
+    bool swapTo(Algo algo, const Path& probe_path);   // false: flow install failed, rolled back
 
     EngineConfig cfg_;
     HttpClient http_;
@@ -75,6 +80,7 @@ private:
     uint64_t active_cookie_ = 0;     // 0 = baseline only
     double t_start_ = 0, last_tournament_end_ = -1e9, last_periodic_ = -1e9;
     double passive_ref_ms_ = -1;     // passive ACK-RTT level at the last decision
+    double last_demand_ = -1;        // measured demand at the last decision (Mb/s)
     int tournaments_ = 0, swaps_ = 0;
     std::string last_summary_ = "{}";
     std::string campaign_ = "{}";    // live probing progress (JSON)

@@ -36,6 +36,7 @@ EngineConfig EngineConfig::load(const std::string& path) {
     d(j, "trigger_cooldown_s", c.trigger_cooldown_s);
     d(j, "trigger_loss", c.trigger_loss); d(j, "trigger_util", c.trigger_util);
     d(j, "trigger_rtt_factor", c.trigger_rtt_factor);
+    d(j, "goodness_demand_headroom", c.demand_headroom);
     if (j.contains("cost_weights")) { auto& o = j["cost_weights"];
         d(o, "Wd", c.cost.Wd); d(o, "Wl", c.cost.Wl); d(o, "Wb", c.cost.Wb); d(o, "Wh", c.cost.Wh); }
     if (j.contains("goodness_weights")) { auto& o = j["goodness_weights"];
@@ -126,6 +127,15 @@ void Engine::installBaseline() {
         " path " + pathStr(active_path_));
 }
 
+double Engine::demandMbps() {
+    if (!ingestion_) return 0.0;
+    auto snap = ingestion_->snapshot();
+    auto it = snap.find(topo_.host(cfg_.probe_dst).ip);
+    // rates are only refreshed by new packets: an idle peer has no demand
+    if (it == snap.end() || now_s() - it->second.last_seen > 2.5) return 0.0;
+    return std::max(it->second.rate_in_mbps, it->second.rate_out_mbps);
+}
+
 std::string Engine::checkTrigger() {
     double t = now_s();
     // manual request from the dashboard: a file named "request_tournament"
@@ -150,6 +160,19 @@ std::string Engine::checkTrigger() {
             }
         }
     }
+    // recovery: the offered load fell by half since the last decision, so a faster
+    // path that was too narrow for the old load may be usable now
+    if (ingestion_ && last_demand_ > 0.5) {
+        double now_d = demandMbps();
+        // demand ~0 means the traffic ended: nothing left to optimise (and last_demand_
+        // stays, so a restart of the traffic at a lower rate is still noticed)
+        if (now_d > 0.05 && now_d < 0.5 * last_demand_) {
+            std::ostringstream os;
+            os << "traffic demand dropped " << std::setprecision(3) << last_demand_ << " -> " << now_d << " Mb/s";
+            last_demand_ = now_d;
+            return os.str();
+        }
+    }
     // passive telemetry (tshark ACK RTT towards the probe destination)
     if (ingestion_) {
         const Host& d = topo_.host(cfg_.probe_dst);
@@ -171,27 +194,35 @@ std::string Engine::checkTrigger() {
     return "";
 }
 
-void Engine::swapTo(Algo algo, const Path& probe_path) {
+bool Engine::swapTo(Algo algo, const Path& probe_path) {
     // Hot-swap all user traffic between user hosts to the winning algorithm.
     uint64_t cookie = active_cookie_ == 0x30 ? 0x31 : 0x30;   // make-before-break
     std::vector<std::string> names;
     for (auto& [n, h] : topo_.hosts()) names.push_back(n);
-    for (size_t i = 0; i < names.size(); ++i)
-        for (size_t k = i + 1; k < names.size(); ++k) {
+    bool ok = true;
+    for (size_t i = 0; i < names.size() && ok; ++i)
+        for (size_t k = i + 1; k < names.size() && ok; ++k) {
             const Host& a = topo_.host(names[i]);
             const Host& b = topo_.host(names[k]);
             Path p;
             { std::lock_guard<std::mutex> lk(topo_.mtx()); p = router_->run(algo, a.sw, b.sw).path; }
-            bool probe_pair = (a.name == cfg_.probe_src && b.name == cfg_.probe_dst);
-            if (probe_pair) p = probe_path;               // exactly the path that was measured
-            if (!p.empty()) sdn_->installPairPath(cookie, 150, a, b, p, false);
+            // the measured path runs probe_src -> probe_dst; match the pair in either order
+            if (a.name == cfg_.probe_src && b.name == cfg_.probe_dst) p = probe_path;
+            else if (a.name == cfg_.probe_dst && b.name == cfg_.probe_src)
+                p.assign(probe_path.rbegin(), probe_path.rend());
+            if (!p.empty()) ok = sdn_->installPairPath(cookie, 150, a, b, p, false);
         }
+    if (!ok) {   // roll back the half-installed rule family; the old rules stay in force
+        sdn_->deleteCookie(cookie);
+        return false;
+    }
     if (active_cookie_) sdn_->deleteCookie(active_cookie_);
     active_cookie_ = cookie;
     active_algo_ = algo;
     active_path_ = probe_path;
     ++swaps_;
     decision_.markSwap(now_s());
+    return true;
 }
 
 void Engine::tournament(const std::string& reason) {
@@ -218,7 +249,8 @@ void Engine::tournament(const std::string& reason) {
         os << "  " << std::setw(8) << algoName(r.algo) << " path " << pathStr(r.path)
            << "  J=" << std::setprecision(4) << r.J << "  (" << std::setprecision(3) << r.runtime_ms << " ms)";
         log(os.str());
-        PathMetrics pm = pathMetrics(topo_, r.path);
+        PathMetrics pm;
+        { std::lock_guard<std::mutex> lk(topo_.mtx()); pm = pathMetrics(topo_, r.path); }
         jt["algorithms"].push_back({{"algorithm", algoName(r.algo)}, {"path", r.path},
             {"J", std::isfinite(r.J) ? json(r.J) : json(nullptr)}, {"runtime_ms", r.runtime_ms},
             {"predicted", {{"delay_ms", pm.delay_ms}, {"loss", pm.loss}, {"bottleneck_bw_mbps", pm.bottleneck_bw},
@@ -286,7 +318,8 @@ void Engine::tournament(const std::string& reason) {
     bool complete = camp.run(arms, [&](const std::string& s) { log(s); }, progress);
     campaign_ = "{}";
     if (!complete) {
-        log("  campaign aborted (stop requested); no decision taken");
+        log(camp.error().empty() ? "  campaign aborted (stop requested); no decision taken"
+                                 : "  campaign aborted: " + camp.error() + "; no decision taken");
         last_tournament_end_ = now_s();
         return;
     }
@@ -309,18 +342,25 @@ void Engine::tournament(const std::string& reason) {
 
     // 5. Goodness of each arm from *measured* results
     std::vector<double> G(arms.size());
+    const double demand = demandMbps();
+    last_demand_ = demand;
+    jt["demand_mbps"] = demand;
     for (size_t i = 0; i < arms.size(); ++i) {
         PathMetrics pm;
         { std::lock_guard<std::mutex> lk(topo_.mtx()); pm = pathMetrics(topo_, arms[i].path); }
         double eff = arms[i].sent ? static_cast<double>(arms[i].recv) / arms[i].sent : 0.0;
         double lat = std::isfinite(arms[i].mean_rtt_ms) ? arms[i].mean_rtt_ms : 1000.0;
-        G[i] = eval_->goodness(pm.hops, pm.bottleneck_bw, lat, eff);
+        double usable_bw = pm.bottleneck_bw;     // capacity beyond the demand is not a benefit
+        if (cfg_.demand_headroom > 0 && demand > 0.05)
+            usable_bw = std::min(usable_bw, cfg_.demand_headroom * demand);
+        G[i] = eval_->goodness(pm.hops, usable_bw, lat, eff);
         double micro_w = 0, micro_b = 0; int nf = 0;
         for (auto& f : arms[i].frames) if (f.valid) { micro_w += f.mean_within; micro_b += f.var_blocks; ++nf; }
         jt["arms"].push_back({{"label", arms[i].label}, {"path", arms[i].path},
             {"incumbent", arms[i].incumbent}, {"sent", arms[i].sent}, {"recv", arms[i].recv},
             {"efficiency", eff}, {"mean_rtt_ms", lat}, {"ttl_switch_hops", arms[i].ttl_hops},
-            {"bottleneck_bw_mbps", pm.bottleneck_bw}, {"throughput_mbps", pm.bottleneck_bw * eff},
+            {"bottleneck_bw_mbps", pm.bottleneck_bw}, {"usable_bw_mbps", usable_bw},
+            {"throughput_mbps", pm.bottleneck_bw * eff},
             {"goodness", G[i]}, {"valid_frames", nf},
             {"micro_within_block_var", nf ? micro_w / nf : 0.0},
             {"micro_across_block_var", nf ? micro_b / nf : 0.0},
@@ -381,12 +421,15 @@ void Engine::tournament(const std::string& reason) {
         const Arm& w = arms[best + 1];
         Algo algo = w.algos.front();
         std::string from = algoName(active_algo_), fromPath = pathStr(active_path_);
-        swapTo(algo, w.path);
-        std::ostringstream os;
-        os << "HOT-SWAP " << from << " [" << fromPath << "] -> " << algoName(algo) << " [" << pathStr(w.path)
-           << "]  C=" << std::setprecision(3) << bestC.C;
-        outcome = os.str();
-        jt["swap"] = {{"from", from}, {"to", algoName(algo)}, {"path", w.path}, {"C", bestC.C}};
+        if (!swapTo(algo, w.path)) {
+            outcome = "keep " + from + " (swap to " + algoName(algo) + " aborted: flow-mod failed, rolled back)";
+        } else {
+            std::ostringstream os;
+            os << "HOT-SWAP " << from << " [" << fromPath << "] -> " << algoName(algo) << " [" << pathStr(w.path)
+               << "]  C=" << std::setprecision(3) << bestC.C;
+            outcome = os.str();
+            jt["swap"] = {{"from", from}, {"to", algoName(algo)}, {"path", w.path}, {"C", bestC.C}};
+        }
     }
     log("  decision: " + outcome);
     if (ingestion_) {   // passive reference follows the post-decision state

@@ -66,6 +66,8 @@ def main():
     ev = {"loss": "link s1-s2 degraded", "interactive": "first dashboard fault"}.get(
         rep.get("scenario"), "congestion on")
     cong = [((rep["congestion_start"] - t0), ev)] if rep.get("congestion_start") else []
+    if rep.get("scenario") == "transient" and rep.get("congestion_end"):
+        cong.append((rep["congestion_end"] - t0, "congestion off"))
     marks = cong + swaps
 
     udp = [(r["t"] - t0, r["lost_pct"]) for r in rep.get("udp_intervals", [])]

@@ -37,43 +37,70 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import r2_score, mean_absolute_error
 
-CSV = os.environ.get("DATASET", "/mnt/d/cap-2/network_dataset_raw.csv")
-OUT = os.environ.get("OUTDIR", "/mnt/d/cap-2/engine/models/v3")
+import argparse
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent                 # engine/ml
+ROOT = HERE.parent.parent                              # repository root
 EPS = 1e-6
-SEED = 42
 
 FEATURES = ["delay_ms", "loss_ratio", "inv_bottleneck_bw"]
 
 
+def parse_args():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--dataset", default=os.environ.get("DATASET", str(ROOT / "network_dataset_raw.csv")))
+    ap.add_argument("--outdir", default=os.environ.get("OUTDIR", str(HERE.parent / "models" / "v3")))
+    # dataset column names (any dataset with these four quantities works)
+    ap.add_argument("--col-delay", default="latency")
+    ap.add_argument("--col-loss", default="loss")
+    ap.add_argument("--col-throughput", default="throughput")
+    ap.add_argument("--col-score", default="score", help="quality in [0,100]; target = 100 - score")
+    ap.add_argument("--col-hops", default="avg_hop_count")
+    ap.add_argument("--col-bandwidth", default="offered_load_mbps")
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--test-size", type=float, default=0.2)
+    ap.add_argument("--n-estimators", type=int, default=400)
+    ap.add_argument("--max-depth", type=int, default=5)
+    ap.add_argument("--learning-rate", type=float, default=0.05)
+    ap.add_argument("--subsample", type=float, default=0.9)
+    ap.add_argument("--colsample", type=float, default=0.9)
+    ap.add_argument("--reg-lambda", type=float, default=1.0)
+    ap.add_argument("--n-jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
+    return ap.parse_args()
+
+
 def main():
+    a = parse_args()
+    CSV, OUT, SEED = a.dataset, a.outdir, a.seed
     os.makedirs(OUT, exist_ok=True)
     df = pd.read_csv(CSV)
     print(f"[data] {CSV}: {df.shape[0]} rows, {df.shape[1]} cols")
 
     # --- build the 3 spec inputs from measurable columns ---------------------
-    delay = df["latency"].to_numpy(float)                       # ms
-    loss = df["loss"].to_numpy(float)                           # ratio [0,1]
+    delay = df[a.col_delay].to_numpy(float)                     # ms
+    loss = df[a.col_loss].to_numpy(float)                       # ratio [0,1]
     # achieved throughput is the realised bottleneck capacity of the scenario;
     # inverse bottleneck bandwidth = 1 / throughput  (low bw -> high cost term)
-    thr = df["throughput"].to_numpy(float)
+    thr = df[a.col_throughput].to_numpy(float)
     inv_bw = 1.0 / np.maximum(thr, EPS)
 
     X = np.column_stack([delay, loss, inv_bw])
     # --- target: cost = 100 - quality score ----------------------------------
-    y = 100.0 - df["score"].to_numpy(float)
+    y = 100.0 - df[a.col_score].to_numpy(float)
     print(f"[target] W_link = 100 - score : min={y.min():.2f} max={y.max():.2f} "
           f"mean={y.mean():.2f}")
 
-    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, random_state=SEED)
+    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=a.test_size, random_state=SEED)
 
     scaler = StandardScaler().fit(X_tr)
     X_tr_s = scaler.transform(X_tr)
     X_te_s = scaler.transform(X_te)
 
     model = xgb.XGBRegressor(
-        n_estimators=400, max_depth=5, learning_rate=0.05,
-        subsample=0.9, colsample_bytree=0.9, reg_lambda=1.0,
-        objective="reg:squarederror", random_state=SEED, n_jobs=4,
+        n_estimators=a.n_estimators, max_depth=a.max_depth, learning_rate=a.learning_rate,
+        subsample=a.subsample, colsample_bytree=a.colsample, reg_lambda=a.reg_lambda,
+        objective="reg:squarederror", random_state=SEED, n_jobs=a.n_jobs,
     )
     model.fit(X_tr_s, y_tr, eval_set=[(X_te_s, y_te)], verbose=False)
 
@@ -109,13 +136,13 @@ def main():
         a = np.asarray(col, float)
         return {"mean": float(a.mean()), "std": float(a.std())}
     norm = {
-        "delay_ms": zs(df["latency"]),
-        "latency_ms": zs(df["latency"]),
-        "loss": zs(df["loss"]),
-        "inv_bw": zs(1.0 / np.maximum(df["throughput"], EPS)),
-        "hops": zs(df["avg_hop_count"]),
-        "bandwidth_mbps": zs(df["offered_load_mbps"]),
-        "throughput_mbps": zs(df["throughput"]),
+        "delay_ms": zs(df[a.col_delay]),
+        "latency_ms": zs(df[a.col_delay]),
+        "loss": zs(df[a.col_loss]),
+        "inv_bw": zs(1.0 / np.maximum(df[a.col_throughput], EPS)),
+        "hops": zs(df[a.col_hops]),
+        "bandwidth_mbps": zs(df[a.col_bandwidth]),
+        "throughput_mbps": zs(df[a.col_throughput]),
         "_note": "z-score stats from network_dataset_raw.csv; no scenario labels used",
     }
     with open(os.path.join(OUT, "normalization.json"), "w") as f:

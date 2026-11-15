@@ -121,10 +121,14 @@ void NetMap::sweep(const std::vector<std::string>& dsts_in,
         ++r.sweeps;
         r.last_probe_t = t;
         auto e = echo_ttl.find(d);
-        if (e != echo_ttl.end()) r.dest_ttl = e->second;
+        if (e != echo_ttl.end()) { r.dest_ttl = e->second; r.dest_miss = 0; }
         else if (r.reached()) {
             auto o = per_ttl.find(r.dest_ttl + 1);
-            if (o != per_ttl.end() && o->second.ttl_exceeded) r.dest_ttl = -1;   // route got longer
+            if (o != per_ttl.end() && o->second.ttl_exceeded) { r.dest_ttl = -1; r.dest_miss = 0; }  // route got longer
+            // Otherwise the cached dest_ttl is only trusted while the destination keeps
+            // answering: after 3 sweeps without any echo reply (path change beyond the
+            // probed range, host now ignores ping) forget it and re-explore the full range.
+            else if (++r.dest_miss >= 3) { r.dest_ttl = -1; r.dest_miss = 0; }
         }
         for (auto& [ttl, o] : per_ttl) {
             if (r.reached() && ttl > r.dest_ttl) continue;

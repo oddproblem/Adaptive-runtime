@@ -10,8 +10,19 @@ BUILD=/root/are_build
 case "$1" in
   build)
     cmake -S "$HERE" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release >/dev/null
-    cmake --build "$BUILD" -j"$(nproc)" 2>&1 | grep -E "error|warning" || true
-    test -x "$BUILD/live_engine" && echo "build ok"
+    # A stale binary from an earlier build must never be reported as a successful
+    # build: remember the build status itself, not grep's, and delete the old target.
+    rm -f "$BUILD/live_engine"
+    set +e
+    cmake --build "$BUILD" -j"$(nproc)" > /tmp/are_build.log 2>&1
+    rc=$?
+    set -e
+    grep -E "error|warning" /tmp/are_build.log || true
+    if [ $rc -ne 0 ] || [ ! -x "$BUILD/live_engine" ]; then
+        echo "BUILD FAILED (exit $rc); see /tmp/are_build.log" >&2
+        exit 1
+    fi
+    echo "build ok"
     ;;
   fields)
     "$BUILD/live_engine" --tshark-fields

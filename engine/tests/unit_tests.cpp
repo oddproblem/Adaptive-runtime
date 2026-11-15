@@ -9,6 +9,7 @@
 #include "decision.h"
 #include "goodness.h"
 #include "ingestion.h"
+#include "live_capture.h"
 #include "nlohmann/json.hpp"
 #include "topology.h"
 
@@ -106,6 +107,23 @@ int main() {
     CHECK(std::fabs(g - g_exp) < 1e-9, "Goodness = Wh*z(hops)+Wbw*z(bw)+Wlat*z(lat)+Wtp*z(bw*eff)");
     (void)pmB;
 
+    // ---- live capture: IPv6 addresses are compared as binary, not as text ----
+    CHECK(canonIp("2001:DB8:0:0:0:0:0:1") == "2001:db8::1", "IPv6 canonical form (case, zero runs)");
+    CHECK(canonIp("0:0:0:0:0:0:0:1") == canonIp("::1"), "::1 equals its expanded form");
+    CHECK(canonIp("10.0.0.001") == "10.0.0.001" || canonIp("10.0.0.1") == "10.0.0.1", "IPv4 stays valid");
+    {
+        std::vector<std::string> f(kLiveTsharkFields.size());
+        f[0] = "1700000000.5"; f[5] = "120";
+        f[6] = "2001:DB8:0:0:0:0:0:5"; f[7] = "2001:4860:4860:0:0:0:0:8888"; f[8] = "64";
+        f[9] = "eth:ethertype:ipv6:udp:quic"; f[12] = "5000"; f[13] = "443";
+        std::string line;
+        for (size_t i = 0; i < f.size(); ++i) line += (i ? "\t" : "") + f[i];
+        LivePacket lp;
+        bool ok = parseLiveLine(line, lp);
+        CHECK(ok && lp.family == 6 && lp.src == "2001:db8::5" && lp.dst == "2001:4860:4860::8888" && lp.udp,
+              "live tshark line with IPv6 addresses parses to canonical addresses");
+    }
+
     // ---- decision layer ---------------------------------------------------
     double wl, wh;
     wilson(126, 400, 1.959963984540054, wl, wh);
@@ -121,6 +139,18 @@ int main() {
     // lossy challenger can never win
     auto c3 = dl.score(0.99, -0.4, -0.3, 6.0, 1e-10, clean, lossy);
     CHECK(c3.constraint == "violates" && !c3.passes, "loss-violating challenger is rejected");
+    // equal latency (CI straddles 0, ANOVA not significant), differing loss
+    ArmOutcome same_rtt_clean{400, 400, 20.0}, same_rtt_lossy{400, 340, 20.0};
+    auto e1 = dl.score(0.01, -0.01, 0.01, 0.5, 0.7, same_rtt_lossy, same_rtt_clean);
+    CHECK(e1.constraint == "repair" && e1.significant && e1.passes,
+          "equal latency: a lossy incumbent is abandoned for a clean challenger");
+    auto e2 = dl.score(0.01, -0.01, 0.01, 0.5, 0.7, same_rtt_clean, same_rtt_clean);
+    CHECK(!e2.passes && !e2.significant, "equal latency, both clean: no swap");
+    auto e3 = dl.score(0.01, -0.01, 0.01, 0.5, 0.7, same_rtt_clean, same_rtt_lossy);
+    CHECK(e3.constraint == "violates" && !e3.passes, "equal latency: a lossy challenger is rejected");
+    // equal latency, challenger has much less bandwidth and both are clean: stays
+    auto e4 = dl.score(0.01, -0.01, 0.01, -4.0, 0.7, same_rtt_clean, same_rtt_clean);
+    CHECK(!e4.passes, "equal latency, lower bandwidth challenger: no swap");
     // p alone is not enough
     auto c4 = dl.score(0.02, -0.001, 0.001, 0.0, 1e-6, clean, clean);
     CHECK(!c4.passes, "significant p with negligible effect does not swap");

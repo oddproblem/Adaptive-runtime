@@ -33,7 +33,8 @@ public:
     // (first hop switch -> last hop switch). Used for the baseline protocol.
     void installBaselineRouting(const std::map<std::string, std::map<std::string, Path>>& tree);
     // Bidirectional rules for (a,b) along `p` (p goes a.sw -> b.sw).
-    void installPairPath(uint64_t cookie, int priority, const Host& a, const Host& b,
+    // Returns false if any flow-mod failed (the caller must roll the cookie back).
+    bool installPairPath(uint64_t cookie, int priority, const Host& a, const Host& b,
                          const Path& p, bool icmp_only);
 
     int flowModsSent() const { return sent_; }

@@ -10,6 +10,7 @@ namespace are {
 
 bool ProbeCampaign::run(std::vector<Arm>& arms, const std::function<void(const std::string&)>& log,
                         const Progress& progress) {
+    error_.clear();
     const int A = static_cast<int>(arms.size());
     for (auto& a : arms) { a.frames.assign(cfg_.frames, FrameStats{}); a.sent = a.recv = 0; }
     std::vector<double> rtt_sum(A, 0.0);
@@ -20,7 +21,17 @@ bool ProbeCampaign::run(std::vector<Arm>& arms, const std::function<void(const s
             Arm& arm = arms[ai];
             if (progress && !progress(r, ai, false)) return false;
             uint64_t cookie = 0x40 + static_cast<uint64_t>(ai);
-            sdn_.installPairPath(cookie, 200, src_, dst_, arm.path, /*icmp_only=*/true);
+            // RAII: whatever happens below (failed install, exception, abort), the
+            // shadow ICMP rules of this arm are removed again.
+            struct CookieGuard {
+                SdnController& s; uint64_t c; bool armed = true;
+                ~CookieGuard() { if (armed) s.deleteCookie(c); }
+            } guard{sdn_, cookie};
+            if (!sdn_.installPairPath(cookie, 200, src_, dst_, arm.path, /*icmp_only=*/true)) {
+                error_ = "installing the probe rules for arm " + arm.label + " [" + pathStr(arm.path) +
+                         "] failed (flow-mod rejected); its probes would have used the wrong path";
+                return false;
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(cfg_.settle_ms));
 
             std::vector<BlockStats> blocks;
@@ -35,7 +46,11 @@ bool ProbeCampaign::run(std::vector<Arm>& arms, const std::function<void(const s
             if (prober_.lastReplyTtl() > 0)
                 arm.ttl_hops = 64 - prober_.lastReplyTtl();   // switches decrement TTL
             arm.frames[r] = stats::frameStats(blocks, r);
-            sdn_.deleteCookie(cookie);                 // back to user routing
+            guard.armed = false;                       // back to user routing (checked delete)
+            if (!sdn_.deleteCookie(cookie) && !sdn_.deleteCookie(cookie)) {
+                error_ = "removing the probe rules of arm " + arm.label + " failed twice";
+                return false;
+            }
 
             std::ostringstream os;
             os << "  round " << (r + 1) << " " << arm.label << " [" << pathStr(arm.path) << "] "

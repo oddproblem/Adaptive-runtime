@@ -70,8 +70,9 @@ void SdnController::installBaselineRouting(
     }
 }
 
-void SdnController::installPairPath(uint64_t cookie, int priority, const Host& a, const Host& b,
+bool SdnController::installPairPath(uint64_t cookie, int priority, const Host& a, const Host& b,
                                     const Path& p, bool icmp_only) {
+    bool ok = true;
     auto match = [&](const std::string& s, const std::string& d) {
         json m = {{"eth_type", 2048}, {"ipv4_src", s}, {"ipv4_dst", d}};
         if (icmp_only) m["ip_proto"] = 1;
@@ -80,13 +81,14 @@ void SdnController::installPairPath(uint64_t cookie, int priority, const Host& a
     // forward a -> b
     for (size_t i = 0; i < p.size(); ++i) {
         int port = (i + 1 < p.size()) ? topo_.portTowards(p[i], p[i + 1]) : b.sw_port;
-        addFlow(p[i], cookie, priority, match(a.ip, b.ip), port, true);
+        ok = addFlow(p[i], cookie, priority, match(a.ip, b.ip), port, true) && ok;
     }
     // reverse b -> a
     for (size_t i = p.size(); i-- > 0;) {
         int port = (i > 0) ? topo_.portTowards(p[i], p[i - 1]) : a.sw_port;
-        addFlow(p[i], cookie, priority, match(b.ip, a.ip), port, true);
+        ok = addFlow(p[i], cookie, priority, match(b.ip, a.ip), port, true) && ok;
     }
+    return ok;
 }
 
 }  // namespace are

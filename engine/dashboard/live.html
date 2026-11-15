@@ -178,10 +178,17 @@ function toast(msg, ms = 4000) {
   const t = $("toast"); t.textContent = msg; t.style.display = "block";
   clearTimeout(toast._h); toast._h = setTimeout(() => (t.style.display = "none"), ms);
 }
+let CSRF_TOKEN = null;   // POSTs must carry the per-server token (only same-origin pages can read it)
 async function api(path, opts) {
+  opts = opts || {};
+  const post = (opts.method || "GET") === "POST";
+  if (post) {
+    if (!CSRF_TOKEN) CSRF_TOKEN = (await (await fetch("/api/token")).json()).token;
+    opts.headers = Object.assign({}, opts.headers, { "X-ARE-Token": CSRF_TOKEN });
+  }
   const r = await fetch(path, opts);
   const j = await r.json();
-  if (!r.ok) throw new Error(j.error || r.statusText);
+  if (!r.ok) { if (post) CSRF_TOKEN = null; throw new Error(j.error || r.statusText); }
   return j;
 }
 function A() { return (S.status && S.status.analysis) || {}; }
@@ -405,7 +412,8 @@ function renderSel() {
       ${d.distinct_paths <= 1 ? "<br><span class='muted'>All four algorithms pick the same path here, so there is nothing to improve on.</span>" : ""}</p>`;
     h += `<p>Engine's current choice after tournaments: <b>${esc((d.pick || {}).algorithm)}</b> <span class="pathchip">${pathTxt((d.pick || {}).path)}</span>, ${d.tests || 0} tournament(s).</p>`;
     const v = d.verified;
-    if (v) h += `<p>Verified by ANOVA (tournament #${v.tournament}): ${v.same_path ? "the engine keeps Dijkstra's path: 0%." :
+    if (v && v.note) h += `<p class="muted">Tournament #${v.tournament}: ${esc(v.note)}.</p>`;
+    else if (v) h += `<p>Verified by ANOVA (tournament #${v.tournament}): ${v.same_path ? "the engine keeps Dijkstra's path: 0%." :
       `engine ${sgn(v.latency_pct, 1, "%")} lower RTT than Dijkstra (95% CI ${fmt((v.latency_pct_ci || [])[0], 1)} to ${fmt((v.latency_pct_ci || [])[1], 1)} %; ${fmt(v.rtt_dijkstra_ms, 1)} vs ${fmt(v.rtt_engine_ms, 1)} ms), dGoodness ${sgn(v.goodness_delta, 2)}, dJ ${sgn(v.J_delta, 2)}.`}</p>`;
   }
   $("selBox").innerHTML = h;

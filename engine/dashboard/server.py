@@ -23,6 +23,7 @@ import argparse
 import json
 import os
 import re
+import secrets
 import signal
 import threading
 import time
@@ -167,6 +168,27 @@ def log_event(name, action, params):
 
 
 IP_RE = re.compile(r"^[0-9A-Fa-f:.]{2,45}$")
+RUNNER_MARKERS = ("run_experiment.py", "live_engine")   # what a run's process must be
+
+
+def stop_run(meta):
+    """SIGTERM the run's process, but only if that pid really is a runner of ours:
+    meta.json is a plain file, so a stale or edited pid must never be signalled."""
+    pid = int(meta["runner_pid"])
+    if pid <= 1:
+        raise ValueError("invalid runner pid")
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            cmd = f.read().replace(b"\0", b" ").decode(errors="replace")
+    except OSError:
+        raise ValueError("runner process no longer exists")
+    if not any(m in cmd for m in RUNNER_MARKERS):
+        raise ValueError(f"pid {pid} is not an engine runner; not signalled")
+    os.kill(pid, signal.SIGTERM)
+
+
+TOKEN = secrets.token_urlsafe(32)   # per server start; handed only to same-origin pages
+PORT = 8090
 
 
 def control(name, body):
@@ -184,7 +206,7 @@ def control(name, body):
                 f.write(dst)
             params = {"dst": dst}
         elif action == "stop":
-            os.kill(int(meta["runner_pid"]), signal.SIGTERM)
+            stop_run(meta)
             params = {}
         else:
             raise ValueError(f"action {action} is not available in live mode")
@@ -233,7 +255,7 @@ def control(name, body):
         open(os.path.join(RESULTS, name, "request_tournament"), "w").close()
         params = {}
     elif action == "stop":
-        os.kill(int(meta["runner_pid"]), signal.SIGTERM)
+        stop_run(meta)
         params = {}
     else:
         raise ValueError(f"unknown action {action}")
@@ -253,10 +275,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _host_ok(self):
+        # DNS-rebinding defence: only requests addressed to this loopback server
+        return self.headers.get("Host", "") in (f"localhost:{PORT}", f"127.0.0.1:{PORT}", "localhost", "127.0.0.1")
+
     def do_GET(self):
         try:
+            if not self._host_ok():
+                return self._send(403, {"error": "bad Host header"})
             u = urlparse(self.path)
             p = u.path
+            if p == "/api/token":
+                # a page on another origin cannot read this response (no CORS headers are sent)
+                return self._send(200, {"token": TOKEN})
             if p in ("/", "/index.html"):
                 with open(os.path.join(HERE, "index.html"), "rb") as f:
                     return self._send(200, f.read(), "text/html; charset=utf-8")
@@ -323,8 +354,23 @@ class Handler(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/api/control/([^/]+)", urlparse(self.path).path)
             if not (m and NAME_RE.match(m.group(1))):
                 return self._send(404, {"error": "not found"})
-            n = min(int(self.headers.get("Content-Length", 0)), 4096)
-            body = json.loads(self.rfile.read(n) or b"{}")
+            # CSRF / cross-site POST defences, in order of strength:
+            if not self._host_ok():
+                return self._send(403, {"error": "bad Host header"})
+            origin = self.headers.get("Origin")
+            if origin and origin not in (f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"):
+                return self._send(403, {"error": "cross-origin request refused"})
+            # application/json forces a CORS preflight on cross-site pages, which this server never grants
+            if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                return self._send(415, {"error": "Content-Type must be application/json"})
+            if not secrets.compare_digest(self.headers.get("X-ARE-Token", ""), TOKEN):
+                return self._send(403, {"error": "missing or wrong X-ARE-Token (reload the page)"})
+            n = int(self.headers.get("Content-Length", 0))
+            if n <= 0 or n > 4096:
+                return self._send(413, {"error": "body must be 1..4096 bytes"})
+            body = json.loads(self.rfile.read(n))
+            if not isinstance(body, dict):
+                return self._send(400, {"error": "body must be a JSON object"})
             return self._send(200, control(m.group(1), body))
         except urllib.error.URLError as e:
             return self._send(502, {"error": f"testbed unreachable: {e}"})
@@ -336,6 +382,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8090)
     args = ap.parse_args()
+    global PORT
+    PORT = args.port
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     print(f"[dashboard] http://localhost:{args.port}  (results: {RESULTS})", flush=True)
     srv.serve_forever()

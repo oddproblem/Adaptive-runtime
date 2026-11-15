@@ -85,6 +85,21 @@ std::string topProto(const std::string& stack) {
 
 }  // namespace
 
+// Canonical text form via the binary address, so "2001:db8:0:0:0:0:0:1",
+// "2001:DB8::1" and "2001:db8::1" are the same key (IPv4 is normalised too).
+std::string canonIp(const std::string& ip) {
+    if (ip.find(':') != std::string::npos) {
+        in6_addr a{};
+        char buf[INET6_ADDRSTRLEN];
+        if (inet_pton(AF_INET6, ip.c_str(), &a) == 1 && inet_ntop(AF_INET6, &a, buf, sizeof(buf))) return buf;
+        return ip;
+    }
+    in_addr a{};
+    char buf[INET_ADDRSTRLEN];
+    if (inet_pton(AF_INET, ip.c_str(), &a) == 1 && inet_ntop(AF_INET, &a, buf, sizeof(buf))) return buf;
+    return ip;
+}
+
 bool isPublicIp(const std::string& ip) {
     if (ip.find(':') != std::string::npos) {
         in6_addr a{};
@@ -119,9 +134,9 @@ bool parseLiveLine(const std::string& raw, LivePacket& p) {
     if (!toD(f[5], len)) return false;
     p.len = static_cast<int>(len);
     if (!f[1].empty() && !f[2].empty()) {
-        p.family = 4; p.src = first(f[1]); p.dst = first(f[2]); p.ttl = toI(f[3]);
+        p.family = 4; p.src = canonIp(first(f[1])); p.dst = canonIp(first(f[2])); p.ttl = toI(f[3]);
     } else if (!f[6].empty() && !f[7].empty()) {
-        p.family = 6; p.src = first(f[6]); p.dst = first(f[7]); p.ttl = toI(f[8]);
+        p.family = 6; p.src = canonIp(first(f[6])); p.dst = canonIp(first(f[7])); p.ttl = toI(f[8]);
     } else {
         return false;                                         // ARP etc.
     }
@@ -151,17 +166,37 @@ double RemoteStats::bytes60(long now_sec) const {
 }
 
 LiveCapture::LiveCapture(std::set<std::string> local_ips, std::string fifo)
-    : local_(std::move(local_ips)), fifo_(std::move(fifo)) {}
+    : fifo_(std::move(fifo)) {
+    for (auto& ip : local_ips) {
+        local_.insert(canonIp(ip));
+        in6_addr a{};
+        if (ip.find(':') != std::string::npos && inet_pton(AF_INET6, ip.c_str(), &a) == 1) {
+            // compare by binary /64, not by text
+            uint64_t hi;
+            std::memcpy(&hi, a.s6_addr, 8);
+            local_v6_net_.insert(hi);
+        }
+    }
+}
 
 LiveCapture::~LiveCapture() { stop(); }
 
 bool LiveCapture::start() {
+    // Owner-only. The writer (run_live.ps1 -> `wsl -u root`) is root, so nothing
+    // needs the pipe to be world-writable; any other local user could otherwise
+    // inject forged packet lines into the engine. unlink + mkfifo(O_EXCL-like) means
+    // a pre-planted symlink is removed, and a race re-creating it makes mkfifo fail.
     unlink(fifo_.c_str());
-    if (mkfifo(fifo_.c_str(), 0666) != 0) {
+    if (mkfifo(fifo_.c_str(), 0600) != 0) {
         std::cerr << "[capture] mkfifo " << fifo_ << ": " << strerror(errno) << "\n";
         return false;
     }
-    chmod(fifo_.c_str(), 0666);
+    struct stat st{};
+    if (lstat(fifo_.c_str(), &st) != 0 || !S_ISFIFO(st.st_mode) || st.st_uid != geteuid() ||
+        (st.st_mode & 0077) != 0) {
+        std::cerr << "[capture] " << fifo_ << " is not a private FIFO owned by this process\n";
+        return false;
+    }
     running_ = true;
     th_ = std::thread([this] { readLoop(); });
     return true;
@@ -205,14 +240,14 @@ void LiveCapture::readLoop() {
 // caller holds mtx_
 void LiveCapture::account(const LivePacket& p) {
     auto isLocal = [&](const std::string& ip) {
-        if (local_.count(ip)) return true;
-        if (ip.find(':') != std::string::npos)       // same /64 as a configured address
-            for (auto& l : local_)
-                if (l.find(':') != std::string::npos) {
-                    int colons = 0; size_t k = 0;
-                    for (; k < l.size() && colons < 4; ++k) if (l[k] == ':') ++colons;
-                    if (colons == 4 && ip.compare(0, k, l, 0, k) == 0) return true;
-                }
+        if (local_.count(ip)) return true;           // ip is already canonical (parseLiveLine)
+        if (ip.find(':') != std::string::npos) {     // same /64 as a configured address (privacy addresses)
+            in6_addr a{};
+            if (inet_pton(AF_INET6, ip.c_str(), &a) != 1) return false;
+            uint64_t hi;
+            std::memcpy(&hi, a.s6_addr, 8);
+            return local_v6_net_.count(hi) > 0;
+        }
         return false;
     };
     double t = now_s();

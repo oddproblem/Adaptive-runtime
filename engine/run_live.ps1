@@ -7,6 +7,15 @@
 # Stop: Ctrl+C here, or the "stop live run" button on the dashboard.
 param([int]$Minutes = 30, [double]$AccessMbps = 100, [string]$Iface = "Wi-Fi", [switch]$NoBrowser)
 $ErrorActionPreference = 'Stop'
+# Any terminating error ends up here instead of silently closing the elevated window.
+trap {
+    Write-Host "`nERROR: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host $_.ScriptStackTrace -ForegroundColor DarkGray
+    try { Stop-Transcript | Out-Null } catch {}
+    Write-Host "log: $env:TEMP\are_live_launcher.log"
+    if ([Environment]::UserInteractive) { Read-Host "Press Enter to close" | Out-Null }
+    exit 1
+}
 
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -27,8 +36,10 @@ $linux = & $toLinux $engine
 $root = Split-Path $engine -Parent
 $tshark = Join-Path $env:ProgramFiles "Wireshark\tshark.exe"
 if (-not (Test-Path $tshark)) { throw "tshark not found at $tshark (install Wireshark + Npcap)" }
-$py = (Get-Command python.exe -ErrorAction SilentlyContinue).Source
-if (-not $py) { throw "Windows python.exe not found (needed for the probe helper)" }
+# skip the Microsoft Store "python.exe" stub in WindowsApps: it opens the Store and exits
+$py = @(Get-Command python.exe -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch 'WindowsApps' } |
+        Select-Object -First 1 -ExpandProperty Source)[0]
+if (-not $py) { throw "Windows python.exe not found (needed for the probe helper); install Python from python.org" }
 $pyLinux = & $toLinux $py
 
 # interface and this PC's addresses on it
@@ -49,7 +60,8 @@ $helper = "tr -d '\r' < '$linux/scripts/run_live.sh' > /tmp/are_live.sh"
 Write-Host "== build (WSL) =="
 wsl.exe -u root -- bash -c "$helper && bash /tmp/are_live.sh '$linux' build"
 if ($LASTEXITCODE -ne 0) { throw "build failed" }
-$fields = (wsl.exe -u root -- bash /tmp/are_live.sh $linux fields).Trim()
+$fields = "$(wsl.exe -u root -- bash /tmp/are_live.sh $linux fields)".Trim()   # "$()" never null
+if (-not $fields) { throw "could not read the tshark field list from live_engine" }
 
 Write-Host "== engine (WSL) =="
 $eng = Start-Process wsl.exe -NoNewWindow -PassThru -ArgumentList @(
@@ -83,7 +95,7 @@ if (-not $NoBrowser) {
 try {
     while (-not $eng.HasExited) {
         Start-Sleep -Seconds 2
-        if ($cap.HasExited) {
+        if ($cap.HasExited -and -not $eng.HasExited) {   # tshark dying while the engine runs is an error
             Write-Host "tshark stopped:" -ForegroundColor Yellow
             if (Test-Path $err) { Get-Content $err | Select-Object -Last 5 | Write-Host }
             break

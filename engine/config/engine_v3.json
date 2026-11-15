@@ -16,6 +16,7 @@
   "trigger_loss": 0.03,
   "trigger_util": 0.85,
   "trigger_rtt_factor": 2.0,
+  "goodness_demand_headroom": 2.0,
 
   "cost_weights": { "Wd": 1.0, "Wl": 1.0, "Wb": 1.0, "Wh": 0.3 },
   "goodness_weights": { "W_hops": -0.5, "W_bw": 1.0, "W_latency": -1.0, "W_tp": 1.0 },

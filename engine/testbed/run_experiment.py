@@ -49,6 +49,37 @@ def wait_file(path, t):
     return False
 
 
+def write_json_atomic(path, obj, **kw):
+    """Readers (the dashboard, this script's analyze) never see a half-written file."""
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(obj, f, **kw)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def collect_traffic(timeout=25):
+    """Read the iperf3 JSON results only once iperf3 has finished writing them.
+    A client still running (stop requested early, interactive run) is stopped
+    first; an unparsable/empty file stays None instead of being read half-written."""
+    end = time.time() + timeout
+    stopped = False
+    while True:
+        res = get("/traffic/results")
+        pending = [t["tag"] for t in get("/traffic/list") if res.get(t["tag"]) is None]
+        if not pending:
+            return res
+        if time.time() > end:
+            if stopped:
+                print(f"[run] no complete iperf3 result for: {pending}", flush=True)
+                return res
+            for tag in pending:
+                post("/traffic/stop", {"tag": tag})
+            stopped, end = True, time.time() + 8
+        time.sleep(1)
+
+
 def read_status(results):
     try:
         return json.load(open(os.path.join(results, "status.json")))
@@ -114,10 +145,15 @@ def main():
     ap.add_argument("--results", default=os.path.join(os.path.dirname(ENGINE_DIR), "results", "run"))
     ap.add_argument("--engine", default="/root/are_build/routing_engine")
     ap.add_argument("--analyze-only", action="store_true")
-    ap.add_argument("--scenario", choices=["congestion", "loss", "interactive"], default="congestion",
+    ap.add_argument("--scenario", choices=["congestion", "loss", "interactive", "transient"],
+                    default="congestion",
                     help="congestion: UDP flood over the narrow Dijkstra path at --congest-at; "
                          "loss: steady UDP stream, link s1-s2 gets --loss-pct loss at --congest-at; "
-                         "interactive: steady UDP stream, faults are injected from the dashboard")
+                         "interactive: steady UDP stream, faults are injected from the dashboard; "
+                         "transient: UDP flood appears at --congest-at, lasts --congest-for seconds and "
+                         "disappears (tests the swap away AND the recovery back to the faster path)")
+    ap.add_argument("--congest-for", type=int, default=80,
+                    help="transient scenario: how long the UDP flood lasts (s)")
     ap.add_argument("--loss-pct", type=float, default=15.0)
     ap.add_argument("--event-delay-ms", type=float, default=2.0,
                     help="one-way delay of s1-s2 after the loss event (configured value is 2 ms)")
@@ -182,12 +218,15 @@ def main():
         while eng.poll() is None and not STOP["flag"]:
             el = time.time() - t_engine
             if args.scenario != "interactive" and t_cong is None and el >= args.congest_at:
-                if args.scenario == "congestion":
+                if args.scenario in ("congestion", "transient"):
+                    # transient: the flood ends by itself, so iperf3 writes a complete JSON
+                    dur = (args.congest_for if args.scenario == "transient"
+                           else max(30, int(args.duration - el - 15)))
                     post("/traffic/start", {"src": "h1", "dst": "h2", "proto": "udp",
-                                            "rate_mbps": args.udp_mbps,
-                                            "duration": max(30, int(args.duration - el - 15)),
+                                            "rate_mbps": args.udp_mbps, "duration": dur,
                                             "port": 5201, "tag": "udp_h1_h2"})
-                    print(f"[run] congestion started at +{el:.0f}s: UDP {args.udp_mbps} Mb/s h1->h2", flush=True)
+                    print(f"[run] congestion started at +{el:.0f}s: UDP {args.udp_mbps} Mb/s h1->h2"
+                          + (f" for {dur}s" if args.scenario == "transient" else ""), flush=True)
                 else:
                     for a, b in (("s1", "s2"), ("s2", "s1")):
                         post("/netem", {"a": a, "b": b, "delay_ms": args.event_delay_ms,
@@ -197,17 +236,20 @@ def main():
                 t_cong = time.time()
             st = read_status(res)
             if st:
+                ing = st.get("ingestion", {})
                 timeline.append({"t": time.time(), "engine_t": st["t"], "phase": st["phase"],
                                  "active": st["active_algorithm"], "path": st["active_path"],
-                                 "swaps": st["swaps"],
+                                 "swaps": st["swaps"], "tournaments": st.get("tournaments"),
+                                 "dwell_remaining_s": st.get("dwell_remaining_s"),
+                                 "flow_mods": st.get("flow_mods"),
+                                 "ingestion": {"lines": ing.get("lines"), "parsed": ing.get("parsed"),
+                                               "peers": ing.get("peers", {})},
                                  "links": {l["link"]: {k: l.get(k) for k in (
                                      "delay_ms", "base_delay_ms", "jitter_ms", "loss", "util",
                                      "avail_bw_mbps", "w_link")}
                                            for l in st.get("links", [])}})
                 if len(timeline) % 5 == 0:   # keep a fresh copy for the live dashboard
-                    tmp = os.path.join(res, "timeline.json.tmp")
-                    json.dump(timeline, open(tmp, "w"))
-                    os.replace(tmp, os.path.join(res, "timeline.json"))
+                    write_json_atomic(os.path.join(res, "timeline.json"), timeline)
             time.sleep(2)
         if eng.poll() is None:   # stop requested: let the engine finish its frame and exit
             print("[run] stop requested, stopping engine", flush=True)
@@ -220,8 +262,7 @@ def main():
 
         flows = {str(d): get(f"/stats/flow/{d}")[str(d)] for d in get("/stats/switches")}
         json.dump(flows, open(os.path.join(res, "flows_final.json"), "w"), indent=2)
-        time.sleep(3)
-        traffic = get("/traffic/results")
+        traffic = collect_traffic()
     finally:
         if eng and eng.poll() is None:
             eng.send_signal(signal.SIGTERM)
@@ -232,9 +273,9 @@ def main():
             tb.kill()
         subprocess.run(["mn", "--clean"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    json.dump(timeline, open(os.path.join(res, "timeline.json"), "w"))
+    write_json_atomic(os.path.join(res, "timeline.json"), timeline)
+    write_json_atomic(os.path.join(res, "traffic.json"), traffic)
     write_meta(res, args, t_engine, t_cong, live=False)
-    json.dump(traffic, open(os.path.join(res, "traffic.json"), "w"))
     return analyze(res)
 
 
@@ -242,11 +283,12 @@ STOP = {"flag": False}
 
 
 def write_meta(res, args, t_engine, t_cong, live):
-    json.dump({"engine_start": t_engine, "congestion_start": t_cong, "udp_mbps": args.udp_mbps,
-               "scenario": args.scenario, "loss_pct": args.loss_pct if args.scenario == "loss" else None,
-               "event_delay_ms": args.event_delay_ms if args.scenario == "loss" else None,
-               "duration": args.duration, "live": live, "runner_pid": os.getpid()},
-              open(os.path.join(res, "meta.json"), "w"), indent=2)
+    write_json_atomic(os.path.join(res, "meta.json"),
+                      {"engine_start": t_engine, "congestion_start": t_cong, "udp_mbps": args.udp_mbps,
+                       "scenario": args.scenario, "loss_pct": args.loss_pct if args.scenario == "loss" else None,
+                       "event_delay_ms": args.event_delay_ms if args.scenario == "loss" else None,
+                       "congest_for": args.congest_for if args.scenario == "transient" else None,
+                       "duration": args.duration, "live": live, "runner_pid": os.getpid()}, indent=2)
 
 
 def analyze(res):
@@ -265,7 +307,8 @@ def analyze(res):
 
     udp, _ = udp_intervals(traffic.get("udp_h1_h2"))
     tcp = tcp_intervals(traffic.get("tcp_h1_h2"))
-    report = {"engine_start": t_engine, "congestion_start": t_cong,
+    t_clear = (t_cong + meta["congest_for"]) if (t_cong and meta.get("congest_for")) else None
+    report = {"engine_start": t_engine, "congestion_start": t_cong, "congestion_end": t_clear,
               "scenario": meta.get("scenario", "congestion"), "loss_pct": meta.get("loss_pct"),
               "event_delay_ms": meta.get("event_delay_ms"),
               "udp_mbps": meta.get("udp_mbps"),
@@ -293,6 +336,18 @@ def analyze(res):
             "loss_pct": summarise(udp, "lost_pct", t_cong + 3, 1e12),
             "rx_mbps": summarise(udp, "mbps", t_cong + 3, 1e12)},
             "note": "no swap happened"}
+    if t_clear:
+        # recovery check (transient scenario): did the engine come back after the flood ended?
+        later = [s for s in swaps if t_engine + s["t"] + s.get("duration_s", 0) > t_clear]
+        report["recovery"] = {
+            "congestion_ended_at_engine_s": t_clear - t_engine,
+            "swaps_after_congestion_ended": [
+                {"t_engine": s["t"] + s.get("duration_s", 0), "from": s["swap"]["from"],
+                 "to": s["swap"]["to"], "path": s["swap"]["path"], "C": s["swap"]["C"],
+                 "trigger": s.get("trigger")} for s in later],
+            "recovered": bool(later),
+            "seconds_to_recover": (t_engine + later[0]["t"] + later[0].get("duration_s", 0) - t_clear)
+            if later else None}
     report["udp_intervals"] = udp
     report["tcp_intervals"] = tcp
     json.dump(report, open(os.path.join(res, "report.json"), "w"), indent=2)

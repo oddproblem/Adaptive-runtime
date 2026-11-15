@@ -44,9 +44,17 @@ Confidence DecisionLayer::score(double eta2, double ci_lo, double ci_hi, double 
         c.constraint = "repair";
     }
 
+    // eta^2 is the effect size of the RTT difference. For a repair the effect is
+    // the loss separation (below), so equal latency must not zero this term.
+    if (c.constraint == "repair") c.s_eta = 1.0;
     c.s_g = std::isfinite(dG) ? std::clamp(dG / c_.g_scale, -1.0, 1.0) : 0.0;
     c.C = c_.w_eta * c.s_eta + c_.w_ci * c.s_ci + c_.w_g * c.s_g;
-    c.significant = p_holm < c_.alpha;
+    // The RTT ANOVA cannot see packet loss, so with equal latency its p-value is
+    // never significant and a lossy incumbent would never be abandoned. A
+    // repair is significant on its own evidence: the incumbent's loss is above
+    // the budget (Wilson 95% lower bound) and the challenger's is within it
+    // (Wilson 95% upper bound), which is what feasibility() already established.
+    c.significant = (p_holm < c_.alpha) || c.constraint == "repair";
     c.passes = c.significant && c.C > c_.threshold;
     return c;
 }
