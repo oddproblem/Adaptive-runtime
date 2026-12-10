@@ -2,6 +2,33 @@
 
 This report consolidates peer review feedback across **Decision Logic, Concurrency, Machine Learning, Security, SDN Flow Hygiene, Telemetry, and Build Automation**.
 
+## Status (December 2026)
+
+| Severity | Issue | Status |
+| :--- | :--- | :--- |
+| CRITICAL | No switch back to the faster path after congestion clears | Fixed in 6b6c008: demand-aware Goodness (bandwidth capped at 2x measured demand) plus a demand-drop trigger |
+| MAJOR | Asymmetric Goodness clamp distorting the threshold | Fixed in 6b6c008 together with demand-aware Goodness |
+| MAJOR | No traffic-demand awareness | Fixed in 6b6c008 |
+| MAJOR | Lossy path kept when latency is equal | Fixed in 6b6c008: a loss repair is significant on its own Wilson-bound evidence; unit-tested |
+| MINOR | No unit tests for equal-latency cases | Fixed: 4 equal-latency decision checks in `tests/unit_tests.cpp` |
+| CRITICAL | Unsynchronised topology reads (data race) | Fixed: engine reads locked in 6b6c008; the telemetry ML step now snapshots features and writes weights under the lock (`Topology::linkFeatureSnapshot` / `applyLinkWeights`). `tests/concurrency_test.cpp` passes under ThreadSanitizer, and its `--unsafe` control is flagged |
+| MAJOR | One-direction probe pair matching | Fixed in 6b6c008 |
+| CRITICAL | `W_link` clamped to 0 for sub-10 ms links | Open. Documented in the README; needs retraining on per-link testbed ranges |
+| MAJOR | Regressor trained on synthetic dataset ranges | Open. Documented in the README |
+| CRITICAL | World-writable FIFO | Fixed in 6b6c008: `mkfifo(..., 0600)` in ingestion and live capture |
+| MAJOR | Heap work after `fork()` | Fixed in 6b6c008: exec arguments prepared before fork |
+| MAJOR | Unauthenticated dashboard POST endpoints | Fixed in 6b6c008: token, JSON content type, Host/Origin checks, PID validation |
+| MAJOR | `delete_strict` without priority | Fixed in 6b6c008 |
+| MAJOR | No rollback on flow-install failure | Fixed in 6b6c008: checked flow-mods with an RAII cookie guard |
+| MAJOR | IPv6 compared as strings | Fixed in 6b6c008: binary compare; unit-tested |
+| MAJOR | Stale `dest_ttl` | Fixed in 6b6c008 |
+| MAJOR | `run.sh` reports build ok on failure | Fixed in 6b6c008 |
+| MAJOR | Result JSON read before it is complete | Fixed in 6b6c008: complete iperf3 results and atomic JSON writes |
+
+Sanitizer CI (plain, TSan, ASan + UBSan) runs on every push: `.github/workflows/ci.yml`.
+
+The original audit tables follow unchanged.
+
 ---
 
 ## 1. Decision Engine & Routing Hysteresis (`decision.cpp`)

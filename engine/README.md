@@ -1,9 +1,11 @@
-# 6G Adaptive ML Routing Engine (V3, real Mininet testbed)
+# Statistically-gated adaptive routing for SDN
 
 A C++17 routing engine that watches a real emulated network, measures every
 link, computes paths with four algorithms, tests the candidate paths against
 each other with real ICMP probes and a Dual-ANOVA, and hot-swaps user traffic
-to a better path through OpenFlow 1.3 flow-mods when the evidence supports it.
+to a better path through OpenFlow 1.3 flow-mods only when the evidence supports
+it. (Motivation: the fast-changing links expected in 6G-era networks, where a
+load-unaware shortest path goes stale quickly.)
 
 Nothing is simulated inside the engine. Packets cross Linux veth links shaped
 by `tc` (htb bandwidth, netem delay/loss, bounded queues), forwarded by Open
@@ -252,13 +254,91 @@ an empty `tcp.analysis.ack_rtt` handled as NaN; `estimated_hops` 3 to h2 and 2
 to h3, matching the switch count of each path because the switches decrement
 TTL.
 
+## Machine learning: what it does and does not do
+
+* **XGBoost link scorer (`W_link`).** Trained by `ml/train_regressor.py` on
+  `network_dataset_raw.csv`, a synthetic dataset. Inputs: delay, loss and
+  1/bottleneck bandwidth; target: the dataset's `100 - score`. The held-out
+  R^2 of 0.997 (`models/v3/regressor_metrics.json`) is high because that score
+  is almost a fixed function of loss and latency (inverse bandwidth carries
+  ~0.4% of the importance), so the model mostly reproduces a formula. Treat
+  `W_link` as a learned delay/loss penalty used by A*, not as evidence that ML
+  improves routing. Known gap (`issues.md` 3.1): the prediction is clamped at
+  0, so links under ~10 ms all score 0 and A* cannot tell them apart.
+* **Swap decisions are statistical, not learned.** The repeated-measures
+  ANOVA, Holm-Bonferroni correction, confidence intervals and the Wilson loss
+  budget in `decision.cpp` decide every swap.
+* **Link forecaster (experimental, not wired in).** `ml/forecast_link.py`
+  asks whether the engine could see trouble coming: from each link's recent
+  telemetry in `results/*/timeline.json` it predicts delay, loss and
+  utilisation 10 s ahead and compares a ridge model with last-value, EWMA and
+  trend baselines, using leave-one-run-out and chronological splits (no
+  shuffling). On the two committed runs (1,143 link-time samples):
+
+  | test run (leave-one-run-out) | model | delay MAE, all / transitions (ms) | loss MAE, all / transitions |
+  |---|---|---|---|
+  | congestion | last value | 0.21 / 8.57 | 0.0013 / 0.183 |
+  | congestion | EWMA | 0.18 / 6.84 | 0.0012 / 0.154 |
+  | congestion | ridge | 0.37 / 7.16 | 0.0024 / 0.157 |
+  | loss | last value | 0.23 / 8.78 | 0.0036 / 0.057 |
+  | loss | EWMA | 0.25 / 6.05 | 0.0036 / 0.053 |
+  | loss | ridge | 0.46 / 5.48 | 0.0131 / 0.161 |
+
+  "Transitions" are the 5-25 points per run where the value 10 s later
+  differs from the current one by more than a threshold. Result: no model
+  beats persistence overall; EWMA and ridge are better only on delay
+  transitions. On the 3% loss trigger (an alarm counts as true only if the
+  observed loss crosses within the next 10 s), ridge missed the loss event and
+  5 of its 12 alarms were false; persistence and trend raised no false alarms.
+  The reason is the scenarios themselves: both faults are step changes
+  (traffic or loss switched on at +40 s), so nothing in the telemetry precedes
+  them. Two runs with one event each is a smoke test of the method, not
+  evidence. The forecaster stays out of the swap logic until ramped faults
+  (for example the `transient` scenario, or a slowly growing UDP load) show a
+  positive lead time on held-out runs. Every new `results/<run>/timeline.json`
+  is picked up automatically: `python engine/ml/forecast_link.py --results results`.
+  On six runs kept locally (the two above plus `interactive`,
+  `interactive_selftest`, `loss_check` and `transient`, not committed), ridge
+  raised a true alarm 2.8-8.9 s before the observed crossing on 4 of the 8 links
+  that crossed the trigger, at the cost of 41 false alarms out of 301
+  (persistence: 0 of 271). That trade-off is why it is not in the swap logic.
+  Metrics for the committed runs: `ml/forecast_metrics.json`.
+
+## Testing
+
+* `tests/unit_tests.cpp`: 27 deterministic checks of the F and t
+  distributions, ANOVA, Holm, the tshark parser, all four path algorithms,
+  path metrics, Goodness, IPv6 canonicalisation and the decision layer
+  (including equal latency with different loss, and lower-bandwidth
+  challengers). `tests/check_stats.py` cross-checks the statistics against scipy.
+* `tests/concurrency_test.cpp`: two telemetry writers, the ML
+  snapshot/apply step and three decision readers hammer the shared topology
+  at once, using the same locking the engine uses. It passes cleanly under
+  ThreadSanitizer; `./concurrency_test --unsafe` drops the lock in one reader
+  and TSan reports the data race, which shows the test can catch one.
+* The network-free targets build without libcurl or XGBoost:
+
+  ```
+  cmake -S engine -B build -DARE_TESTS_ONLY=ON -DARE_SANITIZE=thread   # or address,undefined, or empty
+  cmake --build build -j && ctest --test-dir build --output-on-failure
+  ```
+
+  On kernels with high mmap randomisation, TSan needs
+  `sudo sysctl vm.mmap_rnd_bits=28` (or `setarch -R`).
+* CI (`.github/workflows/ci.yml`) runs the tests plain, under TSan and under
+  ASan + UBSan, does a full engine build against libcurl and the XGBoost C
+  API, and runs the forecaster on the committed telemetry.
+* Mininet scenarios need root and Open vSwitch, so they are not run in CI.
+
 ## Layout
 
 ```
 engine/
   src/, include/       C++ engine (see table above)
-  tests/               unit tests + scipy cross-check of the statistics
+  tests/               unit tests, concurrency test, scipy cross-check of the statistics
   ml/train_regressor.py  W_link regressor (regression only)
+  ml/forecast_link.py  10 s link forecaster vs persistence/EWMA (experimental)
+  ml/forecast_metrics.json  its output on the committed runs
   models/v3/           regressor.json, scaler, normalization stats, metrics
   testbed/testbed.py   Mininet topology + Ryu-compatible OpenFlow controller
   testbed/run_experiment.py, make_report.py
@@ -280,10 +360,11 @@ engine/
   except `/topo`, which Ryu's `rest_topology` provides in a different format.
 * Link capacity is the provisioned rate from the topology inventory (like an
   interface speed); utilisation and therefore available bandwidth are measured.
-* The regressor's target is the dataset's `100 - score`. Its held-out
-  R^2 = 0.997 is high because that score is almost determined by loss and
-  latency; inverse bandwidth has ~0.4% importance. Treat `W_link` as a learned
-  delay/loss penalty.
+* The regressor is trained on synthetic data; see "Machine learning" above.
+* Results come from one run per scenario (`results/<scenario>/report.json` as
+  committed). A later local rerun of the congestion scenario measured 30.74%
+  UDP loss before the swap instead of 30.13%; the tables here quote the
+  committed run only.
 * Dijkstra uses static start-up costs by design (it models the default,
   load-unaware protocol). A load-aware Dijkstra on live delay would also move
   away from a congested link; the comparison here is static shortest-path vs

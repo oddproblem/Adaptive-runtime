@@ -2,6 +2,7 @@
 #include "topology.h"
 
 #include <algorithm>
+#include <cmath>
 #include <deque>
 #include <sstream>
 #include <stdexcept>
@@ -153,6 +154,24 @@ std::string Topology::toJson() const {
     for (auto& [n, h] : hosts_)
         j["hosts"][n] = {{"ip", h.ip}, {"switch", h.sw}, {"port", h.sw_port}};
     return j.dump();
+}
+
+std::vector<std::vector<double>> Topology::linkFeatureSnapshot() {
+    std::lock_guard<std::mutex> lk(mtx_);
+    std::vector<std::vector<double>> rows;
+    rows.reserve(links_.size());
+    for (auto& [k, l] : links_)
+        rows.push_back({std::isfinite(l.delay_ms) ? l.delay_ms : 1.0, l.loss,
+                        1.0 / std::max(l.availBwMbps(), 0.1)});
+    return rows;
+}
+
+bool Topology::applyLinkWeights(const std::vector<double>& w) {
+    std::lock_guard<std::mutex> lk(mtx_);
+    if (w.size() != links_.size()) return false;
+    size_t i = 0;
+    for (auto& [k, l] : links_) l.w_link = w[i++];
+    return true;
 }
 
 }  // namespace are

@@ -60,16 +60,11 @@ void LinkTelemetry::sweep() {
     portStats();
 
     // ML inference: W_link for every link in one batch
-    std::vector<LinkState*> ls = topo_.links();
-    std::vector<std::vector<double>> rows;
-    for (auto* l : ls)
-        rows.push_back({std::isfinite(l->delay_ms) ? l->delay_ms : 1.0, l->loss,
-                        1.0 / std::max(l->availBwMbps(), 0.1)});
+    // Features are copied under the topology lock; XGBoost runs without it so the
+    // decision thread is never blocked on inference.
+    auto rows = topo_.linkFeatureSnapshot();
     auto w = model_.predict(rows);
-    {
-        std::lock_guard<std::mutex> lk(topo_.mtx());
-        for (size_t i = 0; i < ls.size(); ++i) ls[i]->w_link = w[i];
-    }
+    topo_.applyLinkWeights(w);
     ++sweeps_;
 }
 

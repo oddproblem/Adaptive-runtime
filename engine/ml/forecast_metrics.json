@@ -1,0 +1,342 @@
+{
+  "horizon_s": 10.0,
+  "runs": [
+    "congestion",
+    "loss"
+  ],
+  "samples": 1143,
+  "caveat": "Only 2 run(s), one injected event each; treat as a smoke test of the method, not as evidence that forecasting beats persistence.",
+  "leave_one_run_out": {
+    "congestion": {
+      "last_value": {
+        "delay_ms": {
+          "mae_all": 0.2067689179124403,
+          "mae_transitions": 8.56579952108327,
+          "n_all": 711,
+          "n_transitions": 15
+        },
+        "loss": {
+          "mae_all": 0.0012832165061670646,
+          "mae_transitions": 0.18245887173691672,
+          "n_all": 711,
+          "n_transitions": 5
+        },
+        "util": {
+          "mae_all": 0.008410831416020432,
+          "mae_transitions": 0.44331908693032585,
+          "n_all": 711,
+          "n_transitions": 10
+        }
+      },
+      "ewma": {
+        "delay_ms": {
+          "mae_all": 0.17922294893540172,
+          "mae_transitions": 6.835140110240812,
+          "n_all": 711,
+          "n_transitions": 15
+        },
+        "loss": {
+          "mae_all": 0.001182769891903784,
+          "mae_transitions": 0.1539657255990095,
+          "n_all": 711,
+          "n_transitions": 5
+        },
+        "util": {
+          "mae_all": 0.009441377789111575,
+          "mae_transitions": 0.3592663573358581,
+          "n_all": 711,
+          "n_transitions": 10
+        }
+      },
+      "trend": {
+        "delay_ms": {
+          "mae_all": 0.3311211029357577,
+          "mae_transitions": 12.386739636908484,
+          "n_all": 711,
+          "n_transitions": 15
+        },
+        "loss": {
+          "mae_all": 0.0013448460345093771,
+          "mae_transitions": 0.19123541194195523,
+          "n_all": 711,
+          "n_transitions": 5
+        },
+        "util": {
+          "mae_all": 0.01206471660004686,
+          "mae_transitions": 0.4385941214724129,
+          "n_all": 711,
+          "n_transitions": 10
+        }
+      },
+      "ridge": {
+        "delay_ms": {
+          "mae_all": 0.3740901460022349,
+          "mae_transitions": 7.163857269295838,
+          "n_all": 711,
+          "n_transitions": 15
+        },
+        "loss": {
+          "mae_all": 0.002384280644113433,
+          "mae_transitions": 0.15665518394138117,
+          "n_all": 711,
+          "n_transitions": 5
+        },
+        "util": {
+          "mae_all": 0.008473654968959765,
+          "mae_transitions": 0.3043232464898758,
+          "n_all": 711,
+          "n_transitions": 10
+        }
+      }
+    },
+    "loss": {
+      "last_value": {
+        "delay_ms": {
+          "mae_all": 0.22732827730894759,
+          "mae_transitions": 8.781593655294992,
+          "n_all": 432,
+          "n_transitions": 10
+        },
+        "loss": {
+          "mae_all": 0.0036248693199379977,
+          "mae_transitions": 0.05712296336195273,
+          "n_all": 432,
+          "n_transitions": 25
+        },
+        "util": {
+          "mae_all": 0.013306142505825213,
+          "mae_transitions": 0.32335603542165575,
+          "n_all": 432,
+          "n_transitions": 10
+        }
+      },
+      "ewma": {
+        "delay_ms": {
+          "mae_all": 0.2507533218107448,
+          "mae_transitions": 6.054383573129513,
+          "n_all": 432,
+          "n_transitions": 10
+        },
+        "loss": {
+          "mae_all": 0.0036003482534334007,
+          "mae_transitions": 0.052817141120716,
+          "n_all": 432,
+          "n_transitions": 25
+        },
+        "util": {
+          "mae_all": 0.026491271370564166,
+          "mae_transitions": 0.5596591225339769,
+          "n_all": 432,
+          "n_transitions": 10
+        }
+      },
+      "trend": {
+        "delay_ms": {
+          "mae_all": 0.6621772263241958,
+          "mae_transitions": 23.985551948182206,
+          "n_all": 432,
+          "n_transitions": 10
+        },
+        "loss": {
+          "mae_all": 0.006211412786802991,
+          "mae_transitions": 0.0820060984046551,
+          "n_all": 432,
+          "n_transitions": 25
+        },
+        "util": {
+          "mae_all": 0.015546115493404037,
+          "mae_transitions": 0.22028191914881018,
+          "n_all": 432,
+          "n_transitions": 10
+        }
+      },
+      "ridge": {
+        "delay_ms": {
+          "mae_all": 0.4587588052161139,
+          "mae_transitions": 5.482418557480824,
+          "n_all": 432,
+          "n_transitions": 10
+        },
+        "loss": {
+          "mae_all": 0.013110141400958408,
+          "mae_transitions": 0.16104323320512975,
+          "n_all": 432,
+          "n_transitions": 25
+        },
+        "util": {
+          "mae_all": 0.031877503695078364,
+          "mae_transitions": 0.4296164438255049,
+          "n_all": 432,
+          "n_transitions": 10
+        }
+      }
+    }
+  },
+  "chronological": {
+    "last_value": {
+      "delay_ms": {
+        "mae_all": 0.016691413551599487,
+        "mae_transitions": null,
+        "n_all": 468,
+        "n_transitions": 0
+      },
+      "loss": {
+        "mae_all": 0.0013815178958324664,
+        "mae_transitions": 0.04902534107795661,
+        "n_all": 468,
+        "n_transitions": 11
+      },
+      "util": {
+        "mae_all": 0.001821792076642612,
+        "mae_transitions": null,
+        "n_all": 468,
+        "n_transitions": 0
+      }
+    },
+    "ewma": {
+      "delay_ms": {
+        "mae_all": 0.014450020706118052,
+        "mae_transitions": null,
+        "n_all": 468,
+        "n_transitions": 0
+      },
+      "loss": {
+        "mae_all": 0.0011525268459433192,
+        "mae_transitions": 0.034418217662359245,
+        "n_all": 468,
+        "n_transitions": 11
+      },
+      "util": {
+        "mae_all": 0.0018939639071166698,
+        "mae_transitions": null,
+        "n_all": 468,
+        "n_transitions": 0
+      }
+    },
+    "trend": {
+      "delay_ms": {
+        "mae_all": 0.03352765417771217,
+        "mae_transitions": null,
+        "n_all": 468,
+        "n_transitions": 0
+      },
+      "loss": {
+        "mae_all": 0.00321784242592323,
+        "mae_transitions": 0.09849751570350604,
+        "n_all": 468,
+        "n_transitions": 11
+      },
+      "util": {
+        "mae_all": 0.0018971173363601216,
+        "mae_transitions": null,
+        "n_all": 468,
+        "n_transitions": 0
+      }
+    },
+    "ridge": {
+      "delay_ms": {
+        "mae_all": 0.304165684156158,
+        "mae_transitions": null,
+        "n_all": 468,
+        "n_transitions": 0
+      },
+      "loss": {
+        "mae_all": 0.002185324205563842,
+        "mae_transitions": 0.05149487416533898,
+        "n_all": 468,
+        "n_transitions": 11
+      },
+      "util": {
+        "mae_all": 0.010257582217695366,
+        "mae_transitions": null,
+        "n_all": 468,
+        "n_transitions": 0
+      }
+    }
+  },
+  "loss_trigger_lead_time": {
+    "congestion/s1-s2": {
+      "ridge": {
+        "alarms": 11,
+        "false_alarms": 4,
+        "observed_cross_t": 42.56238587000007,
+        "first_true_alarm_t": 42.56238587000007,
+        "lead_s": 0.0
+      },
+      "trend": {
+        "alarms": 4,
+        "false_alarms": 0,
+        "observed_cross_t": 42.56238587000007,
+        "first_true_alarm_t": 42.56238587000007,
+        "lead_s": 0.0
+      },
+      "last_value": {
+        "alarms": 7,
+        "false_alarms": 0,
+        "observed_cross_t": 42.56238587000007,
+        "first_true_alarm_t": 42.56238587000007,
+        "lead_s": 0.0
+      }
+    },
+    "congestion/s2-s6": {
+      "ridge": {
+        "alarms": 1,
+        "false_alarms": 1,
+        "observed_cross_t": null,
+        "first_true_alarm_t": null,
+        "lead_s": null
+      },
+      "trend": {
+        "alarms": 0,
+        "false_alarms": 0,
+        "observed_cross_t": null,
+        "first_true_alarm_t": null,
+        "lead_s": null
+      },
+      "last_value": {
+        "alarms": 0,
+        "false_alarms": 0,
+        "observed_cross_t": null,
+        "first_true_alarm_t": null,
+        "lead_s": null
+      }
+    },
+    "loss/s1-s2": {
+      "ridge": {
+        "alarms": 0,
+        "false_alarms": 0,
+        "observed_cross_t": 42.24515662799968,
+        "first_true_alarm_t": null,
+        "lead_s": null
+      },
+      "trend": {
+        "alarms": 50,
+        "false_alarms": 0,
+        "observed_cross_t": 42.24515662799968,
+        "first_true_alarm_t": 42.24515662799968,
+        "lead_s": 0.0
+      },
+      "last_value": {
+        "alarms": 54,
+        "false_alarms": 0,
+        "observed_cross_t": 42.24515662799968,
+        "first_true_alarm_t": 42.24515662799968,
+        "lead_s": 0.0
+      }
+    }
+  },
+  "false_alarm_totals": {
+    "ridge": [
+      5,
+      12
+    ],
+    "trend": [
+      0,
+      54
+    ],
+    "last_value": [
+      0,
+      61
+    ]
+  }
+}

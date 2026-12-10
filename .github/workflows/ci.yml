@@ -1,0 +1,68 @@
+name: engine CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: tests (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: plain
+            sanitize: ""
+          - name: tsan
+            sanitize: thread
+          - name: asan-ubsan
+            sanitize: address,undefined
+    steps:
+      - uses: actions/checkout@v4
+      # newer runner kernels use more mmap randomisation than TSan supports
+      - name: Lower ASLR entropy for ThreadSanitizer
+        if: matrix.sanitize == 'thread'
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Configure (network-free test targets)
+        run: cmake -S engine -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARE_TESTS_ONLY=ON -DARE_SANITIZE="${{ matrix.sanitize }}"
+      - name: Build
+        run: cmake --build build -j4
+      - name: Unit + concurrency tests
+        run: ctest --test-dir build --output-on-failure
+
+  full-build:
+    name: full engine build (libcurl + XGBoost C API)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install libcurl and XGBoost
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcurl4-openssl-dev
+          python3 -m pip install --user xgboost
+      - name: Configure
+        run: |
+          XGB=$(python3 -c "import xgboost, os; print(os.path.join(os.path.dirname(xgboost.__file__), 'lib', 'libxgboost.so'))")
+          cmake -S engine -B build -DCMAKE_BUILD_TYPE=Release -DXGBOOST_LIB="$XGB"
+      - name: Build engine, live engine and tests
+        run: cmake --build build -j4
+      - name: Tests
+        run: ctest --test-dir build --output-on-failure
+
+  forecaster:
+    name: link forecaster on saved telemetry
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install numpy
+      - run: python engine/ml/forecast_link.py --results results --out /tmp/forecast_metrics.json

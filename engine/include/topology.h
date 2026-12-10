@@ -40,6 +40,14 @@ public:
 
     std::mutex& mtx() { return mtx_; }
 
+    // Thread-safe helpers for the telemetry thread's ML step. Both take mtx()
+    // themselves, so the caller must NOT hold it. Rows are in links() order.
+    // linkFeatureSnapshot: [delay_ms (1.0 if unmeasured), loss, 1/avail_bw] per link.
+    std::vector<std::vector<double>> linkFeatureSnapshot();
+    // applyLinkWeights: writes W_link per link; returns false (and writes
+    // nothing) if the size does not match the current link count.
+    bool applyLinkWeights(const std::vector<double>& w);
+
     std::string toJson() const;
 
 private:
