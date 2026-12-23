@@ -2,845 +2,664 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Adaptive Routing Engine - live dashboard</title>
+<title>Testbed: Adaptive Routing Engine</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/assets/common.css">
 <style>
-  :root {
-    --bg: #0f1419; --panel: #171e26; --panel2: #1e2731; --line: #2b3642; --text: #d8dee6;
-    --muted: #8a96a3; --user: #3d8bff; --probe: #ff9a1f; --mon: #8c96a0; --good: #2ecc71;
-    --warn: #f1c40f; --bad: #e74c3c; --active: #2ecc71;
+  .state { display: grid; grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr)); gap: 12px 36px; padding: 14px 0 22px; align-items: start; }
+  .state h1 { font-size: 15px; font-weight: 400; line-height: 1.5; }
+  .state h1 b { display: block; font-size: clamp(34px, 3.4vw, 54px); font-weight: 800; line-height: 1.05; letter-spacing: -.02em; color: var(--route); white-space: nowrap; }
+  .state h2 { font-size: 15px; font-weight: 400; color: var(--quiet); line-height: 1.5; }
+  .state p b { font-size: 18px; line-height: 1.35; display: block; }
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 460px); gap: 14px; align-items: start; }
+  .stack { display: grid; gap: 14px; min-width: 0; }
+  .mapHead { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 20px; } .mapHead > :last-child { margin-left: auto; }
+  #map { display: block; width: 100%; margin: 4px 0 8px; }
+  #map .node { cursor: grab; }
+  .key { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; }
+  .key svg { vertical-align: -4px; margin-right: 7px; }
+  .play { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 12px; }
+  .play output { font-size: 18px; font-weight: 700; min-width: 5.5em; }
+  .play .gap { flex: 1; }
+  #trace { display: block; width: 100%; cursor: ew-resize; touch-action: pan-y; }
+  #scrub { width: 100%; display: block; margin: 0; }
+  .fault-form { display: grid; gap: 10px; }
+  .fault-form div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .fault-form b { flex-basis: 100%; }
+  .spark { display: block; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 24px; margin-top: 10px; }
+  .facts dt { color: var(--quiet); font-size: 13.5px; } .facts dd { font-weight: 700; }
+  @media (max-width: 1180px) {
+    .board { grid-template-columns: minmax(0, 1fr); } .stack { display: contents; }
+    .late { order: 2; } .side { order: 1; }
+    .state { grid-template-columns: repeat(3, minmax(0, 1fr)); } .state h1 { grid-column: 1 / -1; }
   }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, Segoe UI, sans-serif; }
-  header { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 8px 14px;
-           background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
-  header h1 { font-size: 15px; margin: 0 10px 0 0; font-weight: 600; }
-  .kv { display: flex; flex-direction: column; min-width: 70px; }
-  .kv b { font-size: 14px; font-weight: 600; }
-  .kv span { color: var(--muted); font-size: 11px; }
-  .badge { padding: 2px 8px; border-radius: 10px; font-weight: 600; font-size: 12px; }
-  .b-live { background: #1d4d2e; color: #7dffb0; } .b-replay { background: #3a3360; color: #c9bfff; }
-  .b-tour { background: #5a4310; color: #ffd27a; } .b-fin { background: #333; color: #bbb; }
-  select, input, button { background: var(--panel2); color: var(--text); border: 1px solid var(--line);
-           border-radius: 5px; padding: 4px 7px; font: inherit; }
-  button { cursor: pointer; } button:hover { border-color: #4a5a6a; }
-  button.primary { background: #1f4f8a; border-color: #2a66b0; }
-  button.danger { background: #6a2020; border-color: #8a2a2a; }
-  main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(360px, 1fr); gap: 12px; padding: 12px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
-  .card h2 { font-size: 13px; margin: 0 0 8px; color: #aeb9c5; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
-  .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-  #graph { width: 100%; height: 520px; background: #0b1015; border-radius: 6px; display: block; }
-  .legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 12px; margin-top: 6px; }
-  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 4px; vertical-align: -1px; }
-  table { border-collapse: collapse; width: 100%; font-size: 12px; }
-  th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  th { color: var(--muted); font-weight: 500; }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  .scroll { overflow-x: auto; }
-  .muted { color: var(--muted); }
-  .hist { max-height: 300px; overflow-y: auto; }
-  .hitem { padding: 6px 8px; border-left: 3px solid #555; margin-bottom: 6px; background: var(--panel2);
-           border-radius: 4px; cursor: pointer; }
-  .hitem.swap { border-left-color: var(--good); } .hitem.sel { outline: 1px solid #5a7a9a; }
-  .hitem .why { color: var(--muted); font-size: 12px; margin-top: 2px; white-space: normal; }
-  .explain { background: var(--panel2); border-radius: 6px; padding: 8px 10px; margin: 8px 0; white-space: normal; }
-  .explain p { margin: 3px 0; }
-  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
-  .bar { height: 14px; background: #263240; border-radius: 3px; position: relative; overflow: hidden; }
-  .bar div { position: absolute; top: 0; height: 100%; }
-  .pathchip { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: #24303c; padding: 1px 5px; border-radius: 4px; }
-  #toast { position: fixed; right: 16px; bottom: 16px; background: #2a3440; padding: 8px 12px; border-radius: 6px;
-           border: 1px solid var(--line); display: none; max-width: 420px; }
-  .warnbox { background: #3a2a12; border: 1px solid #6a4a1a; padding: 8px 10px; border-radius: 6px; }
-  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) {
+    .state { grid-template-columns: 1fr; padding: 10px 16px 18px; gap: 14px; }
+    .play .gap { display: none; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>Adaptive Routing Engine</h1>
-  <label class="muted">run <select id="runSel"></select></label>
-  <span id="modeBadge" class="badge b-fin">-</span>
-  <div class="kv"><b id="hT">-</b><span>engine time</span></div>
-  <div class="kv"><b id="hPhase">-</b><span>phase</span></div>
-  <div class="kv"><b id="hAlgo">-</b><span>active algorithm</span></div>
-  <div class="kv"><b id="hPath" class="pathchip">-</b><span>h1 -> h2 path</span></div>
-  <div class="kv"><b id="hSwaps">-</b><span>swaps / tournaments</span></div>
-  <div class="kv"><b id="hDwell">-</b><span>dwell timer</span></div>
-  <div class="kv"><b id="hTshark">-</b><span>tshark lines parsed</span></div>
-  <div class="kv"><b id="hFlowmods">-</b><span>flow-mods sent</span></div>
-  <a href="/live" style="margin-left:auto;color:#8ab8ff">Live network view</a>
+<header class="top">
+  <strong>Adaptive Routing Engine</strong>
+  <nav aria-label="Views"><a href="/" aria-current="page">Testbed</a><a href="/live">This computer</a></nav>
+  <div class="source"><span id="mode"></span><label>Run <select id="runSel"></select></label></div>
 </header>
 
-<main>
-  <div class="col">
-    <div class="card">
-      <h2>Network <span class="muted" id="graphNote" style="text-transform:none;font-weight:400"></span></h2>
-      <svg id="graph" viewBox="0 0 1000 560"></svg>
-      <div class="legend">
-        <span><i style="background:var(--user)"></i>user traffic</span>
-        <span><i style="background:var(--probe)"></i>ICMP probes (engine)</span>
-        <span><i style="background:var(--mon)"></i>link telemetry</span>
-        <span><i style="background:var(--active);opacity:.5"></i>path carrying h1&lt;-&gt;h2 user traffic</span>
-        <span><i style="background:transparent;border:2px dashed var(--probe);width:12px;height:12px"></i>path being probed now</span>
-        <span>dots/s ~ log(measured packets/s), dot speed ~ measured link delay</span>
-        <label><input type="checkbox" id="showMon"> monitor hosts</label>
-        <button id="resetLayout">reset layout</button>
-      </div>
-      <div id="replayBar" style="display:none;margin-top:8px">
-        <div class="row">
-          <button id="playBtn">play</button>
-          <input type="range" id="slider" min="0" max="100" value="100" style="flex:1">
-          <span id="sliderLbl" class="muted">-</span>
-          <select id="speedSel"><option value="2">2x</option><option value="5" selected>5x</option><option value="15">15x</option></select>
+<main class="page">
+  <div id="serverDown" class="notice" role="alert" hidden></div>
+  <div id="empty" class="notice plain" hidden></div>
+
+  <div id="content" hidden>
+  <section class="state" aria-live="off">
+    <h1><span id="pathLead"></span><b id="pathNow"></b></h1>
+    <div><h2>Is it healthy?</h2><p id="health"></p></div>
+    <div><h2>What changed last?</h2><p id="change"></p></div>
+    <div><h2>Why?</h2><p id="why"></p></div>
+  </section>
+
+  <div class="board">
+    <div class="stack">
+      <section class="sheet" aria-labelledby="mapT">
+        <div class="mapHead"><h2 id="mapT">Network</h2><span class="small quiet" id="mapNote"></span>
+          <span class="small"><label><input type="checkbox" id="showMon"> Monitor hosts</label> &nbsp; <button id="resetLayout" class="small">Reset layout</button></span></div>
+        <svg id="map" role="img" aria-labelledby="mapDesc"><title id="mapDesc"></title></svg>
+        <div class="key small quiet" id="key"></div>
+      </section>
+
+      <section class="sheet" aria-labelledby="traceT">
+        <div class="play">
+          <h2 id="traceT">Timeline</h2>
+          <output id="clock"></output>
+          <span class="gap"></span>
+          <span id="playCtl" class="play" style="margin:0">
+            <button id="swapBtn" class="main">Replay the move</button>
+            <button id="playBtn">Play</button>
+            <label>Speed <select id="speed"><option value="2">2×</option><option value="5" selected>5×</option><option value="15">15×</option></select></label>
+          </span>
         </div>
-      </div>
+        <svg id="trace" role="img" aria-label="Path in use, tournaments, packet loss and round-trip time over the run"></svg>
+        <input type="range" id="scrub" min="0" max="100" step="1" aria-label="Time in the recording, seconds">
+        <p class="small quiet" id="traceNote"></p>
+        <div id="compare" class="wide"></div>
+      </section>
+    <section class="sheet late"><h2>Links</h2><p class="small quiet" id="linkNote"></p><div class="wide"><table id="links"></table></div></section>
+    <section class="sheet late"><h2>What the engine sees in user traffic</h2><p class="small quiet" id="capNote"></p>
+      <div class="wide"><table id="peers"></table></div><div id="flows" class="wide"></div>
+      <dl class="facts" id="facts"></dl></section>
     </div>
 
-    <div class="card">
-      <h2>Link delay over time (engine telemetry, one-way ms)</h2>
-      <svg id="delayChart" viewBox="0 0 1000 200" style="width:100%;height:200px"></svg>
-    </div>
-
-    <div class="card scroll">
-      <h2>Links (measured by the engine)</h2>
-      <table id="linkTbl"></table>
-    </div>
-
-    <div class="card scroll">
-      <h2>Passive telemetry: tshark on h1-eth0 -&gt; FIFO -&gt; C++ parser</h2>
-      <div id="ingestSummary" class="muted" style="margin-bottom:6px"></div>
-      <table id="peerTbl"></table>
-      <div id="flowsBox" style="margin-top:10px"></div>
+    <div class="stack">
+      <section class="sheet side" id="controls" hidden>
+        <h2>Break and repair the network</h2>
+        <p class="small quiet" style="margin-bottom:12px">These act on the running testbed: real iperf3 traffic and real tc shaping.</p>
+        <div class="fault-form">
+          <div><b>Flood h1 to h2</b> <label><input type="number" id="cRate" value="14" min="1" max="90"> Mb/s UDP</label>
+            <button data-act="congest">Start flood</button><button data-act="stop_congest">Stop flood</button></div>
+          <div><b>Degrade a link</b> <select id="dLink" aria-label="Link"></select>
+            <label><input type="number" id="dLoss" value="15" min="0" max="60"> % loss</label>
+            <label><input type="number" id="dDelay" value="0" min="0" max="200"> ms extra delay</label>
+            <button data-act="degrade">Degrade link</button><button data-act="repair">Repair link</button></div>
+          <div style="margin-top:6px"><button data-act="tournament">Run a tournament now</button><button class="stop" data-act="stop">Stop the experiment</button></div>
+        </div>
+        <p class="small" id="ctlMsg" role="status"></p>
+        <p class="small" id="netem"></p>
+      </section>
+      <section class="sheet side"><h2 style="margin-bottom:10px">Tournaments</h2><div id="tours"></div></section>
+      <section class="sheet side" id="tour" aria-live="off"></section>
     </div>
   </div>
 
-  <div class="col">
-    <div class="card" id="controlCard" style="display:none">
-      <h2>Inject faults (real traffic / real tc shaping)</h2>
-      <div class="row">
-        <b style="min-width:92px">Congestion</b>
-        <input type="number" id="cRate" value="14" min="1" max="90" style="width:60px"> Mb/s UDP h1-&gt;h2
-        <button class="primary" data-act="congest">start</button>
-        <button data-act="stop_congest">stop</button>
-      </div>
-      <div class="row">
-        <b style="min-width:92px">Degrade link</b>
-        <select id="dLink"></select>
-        loss <input type="number" id="dLoss" value="15" min="0" max="60" style="width:52px">%
-        extra delay <input type="number" id="dDelay" value="0" min="0" max="200" style="width:52px">ms
-        <button class="primary" data-act="degrade">apply</button>
-        <button data-act="repair">repair</button>
-      </div>
-      <div class="row">
-        <button data-act="tournament">run a tournament now</button>
-        <button class="danger" data-act="stop">stop experiment</button>
-        <span class="muted" id="ctlMsg"></span>
-      </div>
-      <div id="netemBox" class="muted"></div>
-    </div>
-
-    <div class="card">
-      <h2 id="tourTitle">Tournament</h2>
-      <div id="tourBox" class="muted">No tournament yet.</div>
-    </div>
-
-    <div class="card">
-      <h2>Decision history (why the algorithm changed or stayed)</h2>
-      <div id="histBox" class="hist muted">Nothing yet.</div>
-    </div>
   </div>
 </main>
-<div id="toast"></div>
+<div id="toast" class="toast" role="status" hidden></div>
 
+<script src="/assets/common.js"></script>
 <script>
 "use strict";
-// ---------------------------------------------------------------- state --
-const S = {
-  runs: [], run: null, live: false, topo: null, cfg: {}, status: null,
-  tournaments: [], events: [], timeline: [], flows: [], traffic: [], netem: {},
-  selTour: null, pos: {}, samples: [], replayIdx: null, playing: false,
-};
-const COL = { user: "#3d8bff", probe: "#ff9a1f", monitor: "#8c96a0", other: "#666" };
-const $ = (id) => document.getElementById(id);
-const NS = "http://www.w3.org/2000/svg";
-const fmt = (v, d = 1) => (v === null || v === undefined || Number.isNaN(v)) ? "-" :
-  (typeof v === "number" ? v.toFixed(d) : String(v));
-const fmtP = (p) => p === null || p === undefined ? "-" : (p < 1e-4 ? p.toExponential(1) : p.toFixed(4));
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const pathTxt = (p) => (p && p.length) ? p.join("-") : "-";
+const S = { runs: [], run: null, live: false, topo: null, cfg: {}, meta: {}, report: null, status: null, tours: [], events: [],
+            samples: [], flows: [], flowsOk: null, traffic: [], netem: {}, sel: null, T: 0, playing: false, stopAt: null, pos: {}, first: 0, last: 1 };
+const isSw = (n) => n[0] === "s";
+const swLinks = () => (S.topo.links || []).filter((l) => isSw(l.a) && isSw(l.b));
+const ends = () => ({ src: S.cfg.probe_src || "h1", dst: S.cfg.probe_dst || "h2" });
 
-function toast(msg, ms = 3500) {
-  const t = $("toast"); t.textContent = msg; t.style.display = "block";
-  clearTimeout(toast._h); toast._h = setTimeout(() => (t.style.display = "none"), ms);
-}
-let CSRF_TOKEN = null;   // POSTs must carry the per-server token (only same-origin pages can read it)
-async function api(path, opts) {
-  opts = opts || {};
-  const post = (opts.method || "GET") === "POST";
-  if (post) {
-    if (!CSRF_TOKEN) CSRF_TOKEN = (await (await fetch("/api/token")).json()).token;
-    opts.headers = Object.assign({}, opts.headers, { "X-ARE-Token": CSRF_TOKEN });
-  }
-  const r = await fetch(path, opts);
-  const j = await r.json();
-  if (!r.ok) { if (post) CSRF_TOKEN = null; throw new Error(j.error || r.statusText); }
-  return j;
-}
-
-// ----------------------------------------------------------- topology --
-function hostsOf(topo) { return topo ? Object.entries(topo.hosts || {}) : []; }
-function swLinks(topo) { return (topo.links || []).filter((l) => l.a[0] === "s" && l.b[0] === "s"); }
-function nodeList() {
-  const t = S.topo; if (!t) return [];
-  const sw = [...new Set(swLinks(t).flatMap((l) => [l.a, l.b]))].sort((a, b) => +a.slice(1) - +b.slice(1));
-  return sw.concat(hostsOf(t).map(([h]) => h));
-}
-function layoutKey() { return "are-layout-" + nodeList().join(","); }
-
-function computeLayout() {
-  const t = S.topo, W = 1000, H = 560;
-  const saved = localStorage.getItem(layoutKey());
-  if (saved) { try { S.pos = JSON.parse(saved); return; } catch (e) { /* ignore */ } }
-  const sw = nodeList().filter((n) => n[0] === "s");
-  const users = hostsOf(t).filter(([h]) => h[0] === "h");
-  const P = {};
-  sw.forEach((n, i) => { const a = (i / sw.length) * 2 * Math.PI; P[n] = { x: W / 2 + 260 * Math.cos(a), y: H / 2 + 200 * Math.sin(a) }; });
-  users.forEach(([h, info], i) => { const s = P[info.switch]; P[h] = { x: s.x + 40 + i, y: s.y + 30 }; });
-  const nodes = Object.keys(P);
-  const edges = swLinks(t).map((l) => [l.a, l.b]).concat(users.map(([h, info]) => [h, info.switch]));
-  const k = 150;
-  for (let it = 0; it < 500; it++) {
-    const temp = 40 * (1 - it / 500) + 1, F = {};
-    nodes.forEach((n) => (F[n] = { x: 0, y: 0 }));
-    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
-      const a = P[nodes[i]], b = P[nodes[j]];
-      let dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy) || 0.01;
-      const f = (k * k) / d; dx /= d; dy /= d;
-      F[nodes[i]].x += dx * f; F[nodes[i]].y += dy * f; F[nodes[j]].x -= dx * f; F[nodes[j]].y -= dy * f;
-    }
-    edges.forEach(([u, v]) => {
-      const a = P[u], b = P[v]; let dx = a.x - b.x, dy = a.y - b.y; const d = Math.hypot(dx, dy) || 0.01;
-      const want = (u[0] === "h" || v[0] === "h") ? 0.5 : 1;
-      const f = (d * d) / (k * want); dx /= d; dy /= d;
-      F[u].x -= dx * f; F[u].y -= dy * f; F[v].x += dx * f; F[v].y += dy * f;
-    });
-    nodes.forEach((n) => {
-      const f = F[n], m = Math.hypot(f.x, f.y) || 1;
-      P[n].x += (f.x / m) * Math.min(m, temp); P[n].y += (f.y / m) * Math.min(m, temp);
-      P[n].x = Math.max(60, Math.min(W - 60, P[n].x)); P[n].y = Math.max(50, Math.min(H - 50, P[n].y));
-    });
-  }
-  // monitors sit next to their switch, pointing away from the centre
-  hostsOf(t).filter(([h]) => h[0] === "m").forEach(([m, info]) => {
-    const s = P[info.switch], dx = s.x - W / 2, dy = s.y - H / 2, d = Math.hypot(dx, dy) || 1;
-    P[m] = { x: s.x + (dx / d) * 34, y: s.y + (dy / d) * 34 };
-  });
-  S.pos = P;
-}
-
-// ---------------------------------------------------- current snapshot --
-// Returns {links: {key: metrics}, active, campaign, ingestion} for live or replay
-function snapshot() {
-  if (S.replayIdx !== null && S.timeline.length) {
-    const e = S.timeline[S.replayIdx];
-    const links = {};
-    Object.entries(e.links || {}).forEach(([k, v]) => (links[k] = v));
-    // runs recorded before the timeline carried these fields show "-" instead of the final values
-    return { t: e.engine_t, links, active: e.path, algo: e.active, phase: e.phase, campaign: null,
-             ingestion: e.ingestion || null, swaps: e.swaps, flow_mods: e.flow_mods || null,
-             dwell: e.dwell_remaining_s ?? null };
-  }
-  const st = S.status || {};
-  const links = {};
-  (st.links || []).forEach((l) => (links[l.link] = l));
-  return { t: st.t, links, active: st.active_path, algo: st.active_algorithm, phase: st.phase,
-           campaign: st.campaign && st.campaign.arms ? st.campaign : null, ingestion: st.ingestion, swaps: st.swaps,
-           flow_mods: st.flow_mods || null, dwell: st.dwell_remaining_s ?? null };
-}
-function linkKey(a, b) {
-  const l = (S.topo.links || []).find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
-  return l ? l.a + "-" + l.b : null;
-}
-function hostByIp() { const m = {}; hostsOf(S.topo).forEach(([h, i]) => (m[i.ip] = h)); return m; }
-
-// --------------------------------------------------------------- graph --
-let G = null;
-function buildGraph() {
-  const svg = $("graph"); svg.innerHTML = "";
-  if (!S.topo) return;
-  computeLayout();
-  const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag);
-    Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); (parent || svg).appendChild(e); return e; };
-  const gHalo = mk("g", {}), gLinks = mk("g", {}), gLabels = mk("g", {}), gDots = mk("g", {}), gNodes = mk("g", {});
-  G = { svg, mk, gHalo, gLinks, gLabels, gDots, gNodes, links: {}, nodes: {}, dots: [], credit: {} };
-  (S.topo.links || []).forEach((l) => {
-    const key = l.a + "-" + l.b;
-    const isMon = l.a[0] === "m" || l.b[0] === "m";
-    const line = mk("line", { "stroke-linecap": "round" }, gLinks);
-    const lbl = mk("text", { "font-size": 11, fill: "#9fb0c0", "text-anchor": "middle" }, gLabels);
-    const title = mk("title", {}, line);
-    G.links[key] = { l, line, lbl, title, isMon };
-  });
-  nodeList().forEach((n) => {
-    const g = mk("g", { style: "cursor:grab" }, gNodes);
-    const isSw = n[0] === "s", isMon = n[0] === "m";
-    const shape = isSw ? mk("rect", { x: -20, y: -14, width: 40, height: 28, rx: 6 }, g)
-                       : mk("circle", { r: isMon ? 7 : 15 }, g);
-    const txt = mk("text", { "text-anchor": "middle", dy: isMon ? -11 : 4, "font-size": isMon ? 10 : 12,
-                             fill: "#e8eef5", "font-weight": 600 }, g);
-    txt.textContent = n;
-    const sub = mk("text", { "text-anchor": "middle", dy: isSw ? 28 : 30, "font-size": 10, fill: "#8a96a3" }, g);
-    const title = mk("title", {}, g);
-    G.nodes[n] = { g, shape, txt, sub, title, isSw, isMon };
-    dragify(g, n);
-  });
-  placeAll();
-}
-function dragify(g, n) {
-  let drag = false;
-  g.addEventListener("pointerdown", (e) => { drag = true; g.setPointerCapture(e.pointerId); });
-  g.addEventListener("pointermove", (e) => {
-    if (!drag) return;
-    const pt = G.svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
-    const p = pt.matrixTransform(G.svg.getScreenCTM().inverse());
-    S.pos[n] = { x: p.x, y: p.y }; placeAll();
-  });
-  g.addEventListener("pointerup", () => { drag = false; localStorage.setItem(layoutKey(), JSON.stringify(S.pos)); });
-}
-function placeAll() {
-  const showMon = $("showMon").checked;
-  Object.entries(G.nodes).forEach(([n, o]) => {
-    const p = S.pos[n]; if (!p) return;
-    o.g.setAttribute("transform", `translate(${p.x},${p.y})`);
-    o.g.style.display = (o.isMon && !showMon) ? "none" : "";
-  });
-  Object.values(G.links).forEach((o) => {
-    const a = S.pos[o.l.a], b = S.pos[o.l.b]; if (!a || !b) return;
-    o.line.setAttribute("x1", a.x); o.line.setAttribute("y1", a.y);
-    o.line.setAttribute("x2", b.x); o.line.setAttribute("y2", b.y);
-    o.lbl.setAttribute("x", (a.x + b.x) / 2); o.lbl.setAttribute("y", (a.y + b.y) / 2 - 7);
-    const hide = o.isMon && !showMon;
-    o.line.style.display = hide ? "none" : ""; o.lbl.style.display = hide ? "none" : "";
-  });
-}
-function linkColor(m) {
-  if (!m) return "#3a4653";
-  if (m.loss > 0.03) return "#e74c3c";
-  if (m.util > 0.85) return "#ff6b3d";
-  if (m.util > 0.5) return "#f1c40f";
-  return "#4f6b5c";
-}
-function pathEdges(swPath, withHosts) {
-  const out = [];
-  if (!swPath || !swPath.length) return out;
-  for (let i = 0; i + 1 < swPath.length; i++) out.push([swPath[i], swPath[i + 1]]);
-  if (withHosts && S.topo) {
-    const h1 = S.topo.hosts.h1, h2 = S.topo.hosts.h2;
-    if (h1 && h1.switch === swPath[0]) out.unshift(["h1", swPath[0]]);
-    if (h2 && h2.switch === swPath[swPath.length - 1]) out.push([swPath[swPath.length - 1], "h2"]);
-  }
-  return out;
-}
-function updateGraph() {
-  if (!G) return;
-  const snap = snapshot();
-  const showMon = $("showMon").checked;
-  // links
-  Object.entries(G.links).forEach(([key, o]) => {
-    const m = snap.links[key];
-    const cap = o.l.cfg && o.l.cfg.bw ? o.l.cfg.bw : 1000;
-    o.line.setAttribute("stroke", o.isMon ? "#2a333d" : linkColor(m));
-    o.line.setAttribute("stroke-width", o.isMon ? 1.5 : 2 + Math.log10(cap) * 2.2);
-    if (m && !o.isMon) {
-      o.lbl.textContent = `${fmt(m.delay_ms, 1)}ms  ${fmt(100 * m.loss, 1)}%  u${fmt(100 * m.util, 0)}%`;
-      o.title.textContent = `${key}  capacity ${cap} Mb/s\n` +
-        `delay ${fmt(m.delay_ms, 2)} ms (baseline ${fmt(m.base_delay_ms, 2)})\njitter ${fmt(m.jitter_ms, 2)} ms\n` +
-        `loss ${fmt(100 * m.loss, 2)} %\nutilisation ${fmt(100 * m.util, 1)} %\nW_link ${fmt(m.w_link, 2)}`;
-    } else if (!o.isMon) {
-      o.lbl.textContent = `${cap} Mb/s`;
-    } else {
-      o.lbl.textContent = "";
-    }
-  });
-  // halos: active user path + path being probed
-  G.gHalo.innerHTML = "";
-  const halo = (edges, attrs) => edges.forEach(([u, v]) => {
-    const a = S.pos[u], b = S.pos[v]; if (!a || !b) return;
-    G.mk("line", Object.assign({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, "stroke-linecap": "round" }, attrs), G.gHalo);
-  });
-  halo(pathEdges(snap.active, true), { stroke: "#2ecc71", "stroke-width": 18, opacity: 0.28 });
-  if (snap.campaign && snap.campaign.current)
-    halo(pathEdges(snap.campaign.current.path, true), { stroke: "#ff9a1f", "stroke-width": 6, opacity: 0.9,
-      "stroke-dasharray": "10 8", fill: "none" });
-  // nodes: seen / not seen
-  const ing = snap.ingestion || {};
-  const peers = ing.peers || {};
-  const sweeps = (S.status && S.status.telemetry_sweeps) || 0;
-  const traffic = new Set();
-  (S.flows || []).forEach((r) => { traffic.add(r.from); traffic.add(r.to); });
-  Object.entries(G.nodes).forEach(([n, o]) => {
-    const info = (S.topo.hosts || {})[n];
-    let seen, sub = "", tip = n;
-    if (o.isSw) {
-      seen = traffic.has(n) || sweeps > 0 || S.replayIdx !== null;
-      tip = `${n} (OpenFlow 1.3 switch, dpid ${n.slice(1)})`;
-    } else if (o.isMon) {
-      seen = sweeps > 0; tip = `${n} ${info.ip}: monitor host for links of ${info.switch}`;
-    } else {
-      const p = peers[info.ip];
-      seen = n === "h1" ? (ing.parsed > 0) : !!p;
-      sub = info.ip;
-      tip = `${n} ${info.ip} on ${info.switch}` + (n === "h1" ? "\ncapture + probe source" :
-            p ? `\nseen by tshark: ${p.packets_in} pkts in, hops ${p.estimated_hops}, ACK RTT ${fmt(p.ack_rtt_ema_ms)} ms`
-              : "\nnot seen in captured traffic yet");
-    }
-    const fill = o.isSw ? (seen ? "#24486e" : "#1a222b") : o.isMon ? (seen ? "#59626b" : "#1a222b")
-                        : (seen ? (n === "h1" ? "#6b3fa0" : "#2f6f4f") : "#1a222b");
-    o.shape.setAttribute("fill", fill);
-    o.shape.setAttribute("stroke", seen ? "#9fc3e6" : "#45525f");
-    o.shape.setAttribute("stroke-dasharray", seen ? "" : "4 3");
-    o.sub.textContent = sub;
-    o.title.textContent = tip + (seen ? "" : "\n(no traffic observed yet)");
-    o.g.style.display = (o.isMon && !showMon) ? "none" : "";
-  });
-  $("graphNote").textContent = S.replayIdx !== null
-    ? "replay: link colours from recorded telemetry; dots from recorded utilisation"
-    : (S.live ? (S.flowsOk ? "live: dots from OpenFlow flow counters" : "live: controller unreachable") : "finished run");
-}
-// dot animation
-function linkDelay(a, b) {
-  const k = linkKey(a, b); const m = k && snapshot().links[k];
-  return m && m.delay_ms ? m.delay_ms : 1;
-}
-function rateSources() {
-  if (S.replayIdx !== null) {          // replay: approximate from recorded utilisation
-    const snap = snapshot(), out = [];
-    Object.entries(snap.links).forEach(([k, m]) => {
-      const [a, b] = k.split("-"); const l = (S.topo.links || []).find((x) => x.a === a && x.b === b);
-      if (!l || !m.util) return;
-      const pps = (m.util * (l.cfg.bw || 10) * 1e6) / (8 * 1200);
-      out.push({ from: a, to: b, cls: "user", pps }, { from: b, to: a, cls: "user", pps: pps * 0.1 });
-    });
-    return out;
-  }
-  return S.live ? S.flows : [];
-}
-let lastFrame = performance.now();
-function animate(now) {
-  const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
-  if (G) {
-    const showMon = $("showMon").checked;
-    rateSources().forEach((r) => {
-      if (r.cls === "monitor" && !showMon) return;
-      if (r.cls === "other") return;
-      const key = `${r.from}>${r.to}>${r.cls}`;
-      const dps = Math.min(30, 4 * Math.log10(1 + r.pps));
-      G.credit[key] = (G.credit[key] || Math.random()) + dps * dt;
-      while (G.credit[key] >= 1 && G.dots.length < 900) {
-        G.credit[key] -= 1;
-        const a = S.pos[r.from], b = S.pos[r.to]; if (!a || !b) break;
-        const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
-        const off = (r.cls === "probe" ? 7 : r.cls === "monitor" ? 0 : 4);
-        const ox = (-dy / d) * off, oy = (dx / d) * off;
-        const dur = 0.5 + Math.min(2.5, linkDelay(r.from, r.to) / 15);
-        const c = G.mk("circle", { r: r.cls === "probe" ? 3.2 : 2.6, fill: COL[r.cls] }, G.gDots);
-        G.dots.push({ c, x0: a.x + ox, y0: a.y + oy, x1: b.x + ox, y1: b.y + oy, t: 0, dur });
-      }
-    });
-    G.dots = G.dots.filter((d) => {
-      d.t += dt / d.dur;
-      if (d.t >= 1) { d.c.remove(); return false; }
-      d.c.setAttribute("cx", d.x0 + (d.x1 - d.x0) * d.t); d.c.setAttribute("cy", d.y0 + (d.y1 - d.y0) * d.t);
-      return true;
-    });
-  }
-  requestAnimationFrame(animate);
-}
-
-// -------------------------------------------------------------- header --
-function updateHeader() {
-  const snap = snapshot(), st = S.status || {};
-  $("hT").textContent = snap.t !== undefined && snap.t !== null ? fmt(snap.t, 0) + " s" : "-";
-  $("hPhase").textContent = snap.phase || "-";
-  $("hAlgo").textContent = snap.algo || "-";
-  $("hPath").textContent = pathTxt(snap.active);
-  const tours = S.tournaments.filter(visibleTour).length;
-  $("hSwaps").textContent = `${snap.swaps ?? "-"} / ${tours}`;
-  $("hDwell").textContent = snap.dwell === null || snap.dwell === undefined ? "-" : (snap.dwell > 0 ? fmt(snap.dwell, 0) + " s" : "ready");
-  const ing = snap.ingestion || {};
-  $("hTshark").textContent = ing.parsed !== undefined && ing.parsed !== null ? ing.parsed.toLocaleString() : "-";
-  $("hFlowmods").textContent = snap.flow_mods ? `${snap.flow_mods.sent} (${snap.flow_mods.failed} failed)` : "-";
-  const b = $("modeBadge");
-  if (S.replayIdx !== null) { b.className = "badge b-replay"; b.textContent = "REPLAY"; }
-  else if (S.live) { b.className = "badge " + (snap.phase === "tournament" ? "b-tour" : "b-live");
-                     b.textContent = snap.phase === "tournament" ? "LIVE - PROBING" : "LIVE"; }
-  else { b.className = "badge b-fin"; b.textContent = "FINISHED"; }
-}
-
-// -------------------------------------------------------------- tables --
-function updateTables() {
-  const snap = snapshot();
-  const rows = swLinks(S.topo).map((l) => {
-    const k = l.a + "-" + l.b, m = snap.links[k] || {};
-    const shaped = [S.netem[`${l.a}->${l.b}`], S.netem[`${l.b}->${l.a}`]].filter(Boolean).filter((x) => !x.restored);
-    return `<tr><td>${k}</td><td class="num">${l.cfg.bw}</td><td class="num">${fmt(m.delay_ms, 2)}</td>
-      <td class="num">${fmt(m.base_delay_ms, 2)}</td><td class="num">${fmt(m.jitter_ms, 2)}</td>
-      <td class="num">${fmt(100 * (m.loss ?? NaN), 2)}</td><td class="num">${fmt(100 * (m.util ?? NaN), 1)}</td>
-      <td class="num">${fmt(m.avail_bw_mbps, 1)}</td><td class="num">${fmt(m.w_link, 2)}</td>
-      <td>${shaped.length ? `<span style="color:#ff9a9a">manual: ${fmt(shaped[0].loss_pct, 0)}% loss, ${fmt(shaped[0].delay_ms, 0)} ms</span>` : ""}</td></tr>`;
-  });
-  $("linkTbl").innerHTML = `<tr><th>link</th><th class="num">cap Mb/s</th><th class="num">delay ms</th>
-    <th class="num">startup ms</th><th class="num">jitter ms</th><th class="num">loss %</th><th class="num">util %</th>
-    <th class="num">avail BW</th><th class="num">W_link (ML)</th><th></th></tr>` + rows.join("");
-
-  const ing = snapshot().ingestion || {};     // replay: the values recorded at the slider time
-  $("ingestSummary").textContent = ing.lines !== undefined && ing.lines !== null
-    ? `${ing.lines.toLocaleString()} lines read, ${ing.parsed.toLocaleString()} parsed` +
-      (ing.empty_ack_rtt !== undefined ? `, ${ing.empty_ack_rtt.toLocaleString()} with empty tcp.analysis.ack_rtt (handled as NaN)` : "")
-    : "no capture data recorded for this point";
-  const hb = hostByIp();
-  const prow = Object.entries(ing.peers || {}).map(([ip, p]) => `<tr><td>${esc(hb[ip] || "?")}</td><td>${esc(ip)}</td>
-    <td class="num">${p.packets_in.toLocaleString()}</td><td class="num">${p.packets_out.toLocaleString()}</td>
-    <td class="num">${fmt(p.rate_in_mbps, 2)}</td><td class="num">${fmt(p.rate_out_mbps, 2)}</td>
-    <td class="num">${p.estimated_hops}</td><td class="num">${fmt(p.ack_rtt_ema_ms, 1)}</td><td class="num">${fmt(p.ack_rtt_min_ms, 1)}</td></tr>`);
-  $("peerTbl").innerHTML = `<tr><th>host</th><th>ip</th><th class="num">pkts in</th><th class="num">pkts out</th>
-    <th class="num">in Mb/s</th><th class="num">out Mb/s</th><th class="num">hops (TTL)</th>
-    <th class="num">ACK RTT ms</th><th class="num">min ms</th></tr>` + prow.join("");
-
-  const fl = (S.traffic || []).map((f) => `<tr><td>${esc(f.tag)}</td><td>${esc(f.src)} -&gt; ${esc(f.dst)}</td>
-    <td>${esc(f.proto)}</td><td class="num">${fmt(f.rate_mbps, 1)}</td><td>${f.running ? "running" : "stopped"}</td></tr>`);
-  $("flowsBox").innerHTML = fl.length ? `<div class="muted" style="margin-bottom:4px">User traffic generators (iperf3 in Mininet hosts)</div>
-    <table><tr><th>flow</th><th>hosts</th><th>proto</th><th class="num">Mb/s</th><th>state</th></tr>${fl.join("")}</table>` : "";
-}
-
-// ---------------------------------------------------------- delay chart --
-function updateDelayChart() {
-  const svg = $("delayChart"); svg.innerHTML = "";
-  let series;
-  if (S.replayIdx !== null || !S.live) series = S.timeline.map((e) => ({ t: e.engine_t, links: e.links }));
-  else series = S.samples;
-  if (!series.length || !S.topo) return;
-  const keys = swLinks(S.topo).map((l) => l.a + "-" + l.b);
-  const W = 1000, H = 200, L = 40, R = 110, T = 10, B = 22;
-  const t0 = series[0].t, t1 = Math.max(series[series.length - 1].t, t0 + 1);
-  let ymax = 5;
-  series.forEach((s) => keys.forEach((k) => { const v = s.links[k] && s.links[k].delay_ms; if (v && v < 1000) ymax = Math.max(ymax, v); }));
-  ymax *= 1.1;
-  const sx = (t) => L + ((t - t0) / (t1 - t0)) * (W - L - R), sy = (v) => H - B - (Math.min(v, ymax) / ymax) * (H - T - B);
-  const mk = (tag, a, txt) => { const e = document.createElementNS(NS, tag); Object.entries(a).forEach(([k, v]) => e.setAttribute(k, v));
-    if (txt !== undefined) e.textContent = txt; svg.appendChild(e); return e; };
-  for (let i = 0; i <= 4; i++) { const v = (ymax * i) / 4;
-    mk("line", { x1: L, x2: W - R, y1: sy(v), y2: sy(v), stroke: "#25303b" });
-    mk("text", { x: L - 4, y: sy(v) + 4, "text-anchor": "end", "font-size": 10, fill: "#8a96a3" }, v.toFixed(0)); }
-  for (let i = 0; i <= 5; i++) { const t = t0 + ((t1 - t0) * i) / 5;
-    mk("text", { x: sx(t), y: H - 6, "text-anchor": "middle", "font-size": 10, fill: "#8a96a3" }, t.toFixed(0) + "s"); }
-  const pal = ["#3d8bff", "#ff9a1f", "#2ecc71", "#e74c3c", "#9b59b6", "#1abc9c", "#f1c40f", "#e67e22", "#95a5a6"];
-  keys.forEach((k, i) => {
-    const pts = series.filter((s) => s.links[k] && s.links[k].delay_ms !== null && s.links[k].delay_ms !== undefined)
-      .map((s) => `${sx(s.t).toFixed(1)},${sy(s.links[k].delay_ms).toFixed(1)}`);
-    if (pts.length) mk("polyline", { points: pts.join(" "), fill: "none", stroke: pal[i % pal.length], "stroke-width": 1.6 });
-    mk("rect", { x: W - R + 10, y: T + i * 14, width: 9, height: 9, fill: pal[i % pal.length] });
-    mk("text", { x: W - R + 24, y: T + i * 14 + 9, "font-size": 11, fill: "#c5ced8" }, k);
-  });
-  const marks = S.tournaments.filter((x) => x.swap).map((x) => [x.t + (x.duration_s || 0), "swap -> " + x.swap.to])
-    .concat(S.events.filter((e) => e.engine_t !== null && e.engine_t !== undefined).map((e) => [e.engine_t, e.action]));
-  // stack labels in rows so nearby events do not overprint each other
-  const rowEnd = [];
-  marks.filter(([t]) => t >= t0 && t <= t1).sort((a, b) => a[0] - b[0]).forEach(([t, lab]) => {
-    const col = lab.startsWith("swap") ? "#2ecc71" : "#e74c3c", x = sx(t), w = lab.length * 5.6 + 6;
-    const right = x + 3 + w > W - R;              // flip left near the legend
-    const x0 = right ? x - 3 - w : x + 3, x1 = right ? x - 3 : x + 3 + w;
-    let row = rowEnd.findIndex((e) => e <= x0);
-    if (row < 0) { row = rowEnd.length; rowEnd.push(0); }
-    rowEnd[row] = x1;
-    mk("line", { x1: x, x2: x, y1: T, y2: H - B, stroke: col, "stroke-dasharray": "4 3" });
-    mk("text", { x: right ? x - 3 : x + 3, y: T + 10 + 11 * (row % 4), "font-size": 10, fill: col,
-                 "text-anchor": right ? "end" : "start" }, lab); });
-  if (S.replayIdx !== null) { const t = S.timeline[S.replayIdx].engine_t;
-    mk("line", { x1: sx(t), x2: sx(t), y1: T, y2: H - B, stroke: "#c9bfff", "stroke-width": 2 }); }
-}
-
-// ---------------------------------------------------------- tournaments --
-function visibleTour(t) {
-  if (S.replayIdx === null) return true;
-  return t.t + (t.duration_s || 0) <= S.timeline[S.replayIdx].engine_t;
-}
-function W() { const d = (S.cfg && S.cfg.decision) || {};
-  return { eta: d.w_eta ?? 0.4, ci: d.w_ci ?? 0.35, g: d.w_g ?? 0.25, thr: d.threshold ?? 0.7,
-           alpha: d.alpha ?? 0.05, loss: d.loss_budget ?? 0.03 }; }
-
-function explain(t) {
-  if (!t.arms) return { verdict: t.result, lines: ["Every algorithm returned the path already in use, so there was nothing to test."] };
-  const w = W(), inc = t.arms.find((a) => a.incumbent) || t.arms[0], lines = [];
-  const lossPct = (a) => (100 * (1 - a.recv / Math.max(1, a.sent)));
-  lines.push(`In use: <b>${esc(inc.label)}</b> on <span class="pathchip">${pathTxt(inc.path)}</span>: ` +
-    `${inc.recv}/${inc.sent} probes back (${fmt(lossPct(inc), 1)}% lost), mean RTT ${fmt(inc.mean_rtt_ms, 1)} ms, ` +
-    `bottleneck ${fmt(inc.bottleneck_bw_mbps, 1)} Mb/s, Goodness ${fmt(inc.goodness, 2)}.`);
-  (t.tests || []).forEach((x) => {
-    const a = t.arms.find((y) => y.label === x.challenger) || {};
-    const c = x.confidence, faster = x.rtt_ratio < 1;
-    let s = `Challenger <b>${esc(x.challenger)}</b> on <span class="pathchip">${pathTxt(a.path)}</span>: ` +
-      `${a.recv}/${a.sent} back (${fmt(lossPct(a), 1)}% lost), RTT ${fmt(a.mean_rtt_ms, 1)} ms. ` +
-      `RTT ratio ${fmt(x.rtt_ratio, 3)} (95% CI ${fmt(x.rtt_ratio_ci[0], 3)}-${fmt(x.rtt_ratio_ci[1], 3)}), ` +
-      `so it is ${faster ? fmt(100 * (1 - x.rtt_ratio), 0) + "% faster" : fmt(100 * (x.rtt_ratio - 1), 0) + "% slower"}; ` +
-      `F(${x.df1},${x.df2}) = ${fmt(x.F, 1)}, Holm p = ${fmtP(x.p_holm)}, partial eta^2 = ${fmt(x.eta2_partial, 3)}; ` +
-      `dGoodness = ${fmt(x.delta_goodness, 2)}. Confidence C = ${fmt(w.eta, 2)}*${fmt(c.s_eta, 2)} + ` +
-      `${fmt(w.ci, 2)}*${fmt(c.s_ci, 2)} + ${fmt(w.g, 2)}*${fmt(c.s_g, 2)} = <b>${fmt(c.C, 3)}</b> (threshold ${w.thr}).`;
-    const why = [];
-    if (c.constraint === "repair") why.push(`the path in use loses more than the ${w.loss * 100}% loss budget and this one does not, so its higher RTT cannot veto the repair`);
-    if (c.constraint === "violates") why.push(`it loses more than the ${w.loss * 100}% loss budget, so it is not allowed to win`);
-    if (!c.significant) why.push(`the difference is not significant after Holm correction`);
-    if (c.s_ci < 0 && c.constraint !== "repair") why.push(`its measured RTT is worse`);
-    if (c.s_ci === 0 && c.significant) why.push(`the RTT confidence interval includes "no difference"`);
-    if (c.s_g < 0) why.push(`its Goodness is lower (less bandwidth/throughput or higher latency)`);
-    if (c.passes) why.push(`C exceeds ${w.thr} and the test is significant: it qualifies`);
-    else if (c.C <= w.thr) why.push(`C is below ${w.thr}`);
-    s += " <i>" + why.join("; ") + ".</i>";
-    lines.push(s);
-  });
-  let verdict = t.result;
-  if (t.swap) verdict = `Switched ${t.swap.from} -> ${t.swap.to} (C = ${fmt(t.swap.C, 3)}). User traffic now follows ${pathTxt(t.swap.path)}.`;
-  else if (/dwell/.test(t.result)) verdict = t.result + " (anti-flapping: a swap happened less than the dwell time ago)";
-  return { verdict, lines };
-}
-
-function confBars(t) {
-  const w = W();
-  return (t.tests || []).map((x) => {
-    const c = x.confidence, parts = [["eta^2", w.eta * c.s_eta, "#3d8bff"], ["RTT CI", w.ci * c.s_ci, "#9b59b6"], ["Goodness", w.g * c.s_g, "#2ecc71"]];
-    // bar from -1..1 mapped to 0..100%
-    const pos = (v) => ((v + 1) / 2) * 100;
-    let acc = 0, segs = "";
-    parts.forEach(([n, v, col]) => {
-      const a = acc, b = acc + v; acc = b;
-      const lo = Math.min(pos(a), pos(b)), hi = Math.max(pos(a), pos(b));
-      segs += `<div title="${n}: ${v.toFixed(3)}" style="left:${lo}%;width:${hi - lo}%;background:${col};opacity:${v < 0 ? 0.45 : 0.9}"></div>`;
-    });
-    segs += `<div style="left:${pos(0)}%;width:1px;background:#999"></div><div style="left:${pos(w.thr)}%;width:2px;background:#ffd27a" title="threshold ${w.thr}"></div>`;
-    return `<div style="margin:6px 0"><div class="muted">${esc(x.challenger)}: C = ${fmt(c.C, 3)} ${c.passes ? "(passes)" : ""}
-      <span style="float:right">-1 &nbsp; 0 &nbsp; threshold &nbsp; +1</span></div><div class="bar">${segs}</div>
-      <div class="muted" style="font-size:11px">blue = 0.40*eta^2, purple = 0.35*RTT-CI score, green = 0.25*Goodness score; yellow line = threshold</div></div>`;
-  }).join("");
-}
-
-function miniChart(arms, perArm) {
-  // perArm[i] = [{round, rtt_ms}] ; draw RTT per round per arm
-  const W = 440, H = 150, L = 36, R = 8, T = 8, B = 20;
-  const all = perArm.flat().map((f) => f.rtt_ms).filter((v) => v);
-  if (!all.length) return "";
-  const ymax = Math.max(...all) * 1.15, n = Math.max(10, ...perArm.map((a) => a.length));
-  const sx = (r) => L + ((r - 1) / Math.max(1, n - 1)) * (W - L - R), sy = (v) => H - B - (v / ymax) * (H - T - B);
-  const pal = ["#2ecc71", "#ff9a1f", "#3d8bff", "#e74c3c"];
-  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px">`;
-  for (let i = 0; i <= 3; i++) { const v = (ymax * i) / 3;
-    s += `<line x1="${L}" x2="${W - R}" y1="${sy(v)}" y2="${sy(v)}" stroke="#25303b"/><text x="${L - 4}" y="${sy(v) + 4}" text-anchor="end" font-size="10" fill="#8a96a3">${v.toFixed(0)}</text>`; }
-  for (let r = 1; r <= n; r++) s += `<text x="${sx(r)}" y="${H - 5}" text-anchor="middle" font-size="9" fill="#8a96a3">${r}</text>`;
-  perArm.forEach((fr, i) => {
-    const pts = fr.filter((f) => f.rtt_ms).map((f) => `${sx(f.round)},${sy(f.rtt_ms)}`).join(" ");
-    s += `<polyline points="${pts}" fill="none" stroke="${pal[i % 4]}" stroke-width="2"/>`;
-    fr.filter((f) => f.rtt_ms).forEach((f) => (s += `<circle cx="${sx(f.round)}" cy="${sy(f.rtt_ms)}" r="2.5" fill="${pal[i % 4]}"/>`));
-  });
-  s += `</svg><div class="legend">` + arms.map((a, i) => `<span><i style="background:${pal[i % 4]}"></i>${esc(a.label)} <span class="pathchip">${pathTxt(a.path)}</span></span>`).join("") +
-       `<span>y: frame mean RTT (ms, from log10 mean), x: interleaving round</span></div>`;
+// ------------------------------------------------------- state at time T --
+// Live runs: the engine's latest status. Recordings: the last sample at or
+// before the playhead. Nothing is interpolated.
+const sampleOf = (st) => ({ t: st.t, path: st.active_path, algo: st.active_algorithm, phase: st.phase, swaps: st.swaps,
+  links: Object.fromEntries((st.links || []).map((l) => [l.link, l])), ingestion: st.ingestion, flow_mods: st.flow_mods, dwell: st.dwell_remaining_s });
+const sampleOfTimeline = (e) => ({ t: e.engine_t, path: e.path, algo: e.active, phase: e.phase, swaps: e.swaps, links: e.links || {},
+  ingestion: e.ingestion, flow_mods: e.flow_mods, dwell: e.dwell_remaining_s });
+function now() {
+  if (S.live) return S.status ? sampleOf(S.status) : S.samples[S.samples.length - 1] || { links: {} };
+  let s = S.samples[0] || (S.status ? sampleOf(S.status) : { links: {} });
+  for (const x of S.samples) { if (x.t > S.T) break; s = x; }
   return s;
 }
+const tourEnd = (t) => t.t + (t.duration_s || 0);
+const doneTours = () => S.live ? S.tours : S.tours.filter((t) => tourEnd(t) <= S.T + 0.05);
+const running = () => S.live ? null : S.tours.find((t) => t.arms && t.t <= S.T && tourEnd(t) > S.T + 0.05);
+const campaign = () => S.live && S.status && S.status.campaign && S.status.campaign.arms ? S.status.campaign : null;
 
-function renderTournament() {
-  const snap = snapshot();
-  const box = $("tourBox");
-  if (snap.campaign && S.replayIdx === null) {
-    const c = snap.campaign, cur = c.current || {};
-    $("tourTitle").textContent = `Tournament #${c.id} - probing now`;
-    const perArm = c.arms.map((a) => a.frames || []);
-    const done = perArm.reduce((s, f) => s + f.length, 0), total = c.arms.length * c.frames_per_arm;
-    box.innerHTML = `<div class="explain"><p>Trigger: <b>${esc(c.trigger)}</b></p>
-      <p>Round ${cur.round || "-"} of ${c.frames_per_arm}: probing <b>${esc((c.arms[cur.arm] || {}).label || "")}</b>
-      on <span class="pathchip">${pathTxt(cur.path)}</span> (ICMP-only steering rules installed on its switches).</p>
-      <div class="bar" style="margin-top:6px"><div style="left:0;width:${(100 * done) / total}%;background:#ff9a1f"></div></div>
-      <p class="muted">${done}/${total} frames, each = 5 blocks x 8 echoes; arms interleaved round by round.</p></div>` +
-      `<table><tr><th>arm</th><th>path</th><th class="num">probes back</th><th class="num">last frame RTT</th></tr>` +
-      c.arms.map((a) => { const f = (a.frames || []).slice(-1)[0];
-        return `<tr><td>${esc(a.label)}</td><td>${pathTxt(a.path)}</td><td class="num">${a.recv ?? 0}/${a.sent ?? 0}</td>
-        <td class="num">${f ? fmt(f.rtt_ms, 1) + " ms" : "-"}</td></tr>`; }).join("") + `</table>` + miniChart(c.arms, perArm);
+const rowAt = (rows, t) => { let r = null; for (const x of rows) { if (x.t > t) break; r = x; } return r && t - r.t <= 2.5 ? r : null; };
+function pathTelemetry(s) {       // link probes added up along a path
+  const ls = pathLinks(s.path).map(([a, b]) => s.links[linkKey(a, b)]).filter(Boolean);
+  if (!ls.length || ls.some((l) => !has(l.delay_ms))) return null;
+  return { loss: 1 - ls.reduce((k, l) => k * (1 - (l.loss || 0)), 1), delay: ls.reduce((k, l) => k + l.delay_ms, 0), util: Math.max(...ls.map((l) => l.util || 0)) };
+}
+const pathLinks = (p) => (p || []).slice(1).map((b, i) => [p[i], b]);
+const linkKey = (a, b) => { const l = S.topo.links.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a)); return l ? `${l.a}-${l.b}` : null; };
+
+// -------------------------------------------------------------- map layout --
+// A track diagram: source on the left, destination on the right, one lane per
+// separate route between them, fastest configured route on top.
+function lanes() {
+  const { src, dst } = ends(), H = S.topo.hosts || {}, a = H[src] && H[src].switch, z = H[dst] && H[dst].switch;
+  const adj = {}; swLinks().forEach((l) => { const d = (l.cfg || {}).delay_ms || 1;
+    (adj[l.a] = adj[l.a] || []).push([l.b, d]); (adj[l.b] = adj[l.b] || []).push([l.a, d]); });
+  const found = [];
+  (function walk(n, seen, cost) {
+    if (found.length > 3000 || seen.length > 9) return;
+    if (n === z) { found.push({ p: seen, cost }); return; }
+    (adj[n] || []).forEach(([m, d]) => { if (!seen.includes(m)) walk(m, seen.concat(m), cost + d); });
+  })(a, [a], 0);
+  found.sort((x, y) => x.cost - y.cost || x.p.length - y.p.length);
+  const used = new Set([a, z]), out = [];
+  found.forEach(({ p }) => { const mid = p.slice(1, -1); if (mid.length && mid.every((n) => !used.has(n))) { out.push(mid); mid.forEach((n) => used.add(n)); } });
+  const rest = Object.keys(adj).filter((n) => !used.has(n)); if (rest.length) out.push(rest);
+  return { a, z, lanes: out.length ? out : [[]] };
+}
+let M = null;       // map geometry
+const layoutKey = () => `are-track-${M.tall ? "v" : "h"}-` + Object.keys(S.pos).filter((n) => n[0] !== "m").join();
+function layout() {
+  const box = $("map").parentElement, W = Math.max(280, box.clientWidth - parseFloat(getComputedStyle(box).paddingLeft) * 2);
+  const tall = W < 560, { a, z, lanes: L } = lanes(), n = L.length;
+  const long = tall ? 560 : W, gap = tall ? (W - 96) / Math.max(1, n - 1) : Math.min(122, Math.max(108, W / 8.5)), edge = tall ? 34 : 30, hop = tall ? 74 : Math.min(118, W * 0.1);
+  const cross = (i) => tall ? 36 + i * gap : 46 + i * gap;
+  const P = {}, put = (name, along, across) => (P[name] = tall ? { x: across, y: along } : { x: along, y: across });
+  const mid = cross(Math.floor((n - 1) / 2) + (n % 2 ? 0 : 0.5)), from = edge + hop, to = long - edge - hop, { src, dst } = ends();
+  put(src, edge, mid); put(a, from, mid); put(z, to, mid); put(dst, long - edge, mid);
+  L.forEach((lane, i) => lane.forEach((s, k) => put(s, from + (to - from) * (k + 1) / (lane.length + 1), cross(i))));
+  Object.entries(S.topo.hosts || {}).forEach(([h, i]) => {
+    const s = P[i.switch]; if (!s || P[h]) return;
+    if (h[0] === "m") P[h] = { x: s.x + (tall ? 26 : 0), y: s.y - (tall ? 24 : 30) };
+    else P[h] = tall ? { x: s.x - 62, y: s.y + 62 } : { x: s.x - 62, y: s.y + 62 };
+  });
+  M = { W, H: tall ? long : cross(n - 1) + 48, tall, mid };
+  S.pos = P;
+  try { Object.assign(S.pos, JSON.parse(localStorage.getItem(layoutKey())) || {}); } catch (e) { /* no saved layout */ }
+}
+// 45 degree turn next to the end that lies nearer the main line, straight after it
+function track(a, b) {
+  const A = S.pos[a], B = S.pos[b], v = M.tall, u = (p) => v ? p.y : p.x, w = (p) => v ? p.x : p.y;
+  const du = u(B) - u(A), dw = w(B) - w(A);
+  if (Math.abs(du) <= Math.abs(dw) + 6 || Math.abs(dw) < 3) return [A, B];
+  const diag = Math.abs(dw) * Math.sign(du), nearA = Math.abs(w(A) - M.mid) <= Math.abs(w(B) - M.mid);
+  const k = nearA ? u(A) + diag : u(B) - diag, c = nearA ? w(B) : w(A);
+  return [A, v ? { x: c, y: k } : { x: k, y: c }, B];
+}
+const dOf = (pts) => "M" + pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join("L");
+function pointsAlong(pts) {
+  const seg = []; let len = 0;
+  for (let i = 1; i < pts.length; i++) { const dx = pts[i].x - pts[i - 1].x, dy = pts[i].y - pts[i - 1].y, l = Math.hypot(dx, dy) || 0.01; seg.push({ s: len, l, x: pts[i - 1].x, y: pts[i - 1].y, ux: dx / l, uy: dy / l }); len += l; }
+  return { len, seg, at: (d) => { const g = seg.find((q) => d <= q.s + q.l) || seg[seg.length - 1], k = d - g.s; return { x: g.x + g.ux * k, y: g.y + g.uy * k, ux: g.ux, uy: g.uy }; } };
+}
+const width = (mbps) => 3 + 7.5 * Math.log10(Math.max(1.5, mbps || 10));   // 10 Mb/s: 10 px, 100 Mb/s: 18 px
+
+// ---------------------------------------------------------------- map draw --
+let shownPath = null;
+function drawMap() {
+  const s = now(), svg = $("map"), r = running(), c = campaign(), w = rules(S.cfg), { src, dst } = ends();
+  svg.setAttribute("viewBox", `0 0 ${M.W} ${M.H}`); svg.style.height = M.H + "px";
+  [...svg.children].slice(1).forEach((e) => { if (e.id !== "dots" && e.id !== "sweep") e.remove(); });
+  const dots = $("dots");
+  const used = new Set(pathLinks(s.path).map(([a, b]) => linkKey(a, b)));
+  const tested = c ? [c.current && c.current.path].filter(Boolean) : r ? r.arms.filter((a) => !a.incumbent).map((a) => a.path) : [];
+  const g = (dots ? svg.insertBefore(svgEl("g", {}), dots) : svgEl("g", {}, svg)), top = svgEl("g", {}, svg);
+
+  tested.forEach((p) => pathLinks(p).forEach(([a, b]) => { const l = S.topo.links.find((x) => `${x.a}-${x.b}` === linkKey(a, b));
+    svgEl("path", { d: dOf(track(l.a, l.b)), fill: "none", stroke: "var(--test)", "stroke-width": width(l.cfg.bw) + 14, "stroke-dasharray": "9 6" }, g); }));
+
+  // access links: no capacity shaping and no probes, so a plain line
+  Object.entries(S.topo.hosts || {}).forEach(([h, i]) => {
+    const mon = h[0] === "m"; if (mon && !$("showMon").checked || !S.pos[h] || !S.pos[i.switch]) return;
+    const on = (h === src && s.path && i.switch === s.path[0]) || (h === dst && s.path && i.switch === s.path[s.path.length - 1]);
+    svgEl("path", { d: dOf([S.pos[h], S.pos[i.switch]]), fill: "none", stroke: on ? "var(--route)" : "var(--track)", "stroke-width": mon ? 1.5 : on ? 8 : 3 }, g);
+  });
+
+  const links = swLinks().slice().sort((a, b) => used.has(`${a.a}-${a.b}`) - used.has(`${b.a}-${b.b}`));
+  links.forEach((l) => {
+    const key = `${l.a}-${l.b}`, m = s.links[key] || {}, on = used.has(key), pts = track(l.a, l.b), d = dOf(pts), run = pointsAlong(pts);
+    const wd = width(l.cfg.bw), col = on ? "var(--route)" : "var(--track)", lost = (m.loss || 0) >= 0.001 ? m.loss : 0;
+    const e = svgEl("g", {}, g);
+    // one cross-tick per millisecond of measured one-way delay
+    if (has(m.delay_ms)) {
+      const n = Math.min(Math.round(m.delay_ms), Math.floor((run.len - 44) / 3)), h = wd / 2 + 6; let ticks = "";
+      for (let i = 0; i < n; i++) { const p = run.at(22 + (run.len - 44) * (i + 0.5) / n);
+        ticks += `M${(p.x - p.uy * h).toFixed(1)},${(p.y + p.ux * h).toFixed(1)}L${(p.x + p.uy * h).toFixed(1)},${(p.y - p.ux * h).toFixed(1)}`; }
+      if (ticks) svgEl("path", { d: ticks, stroke: on ? "var(--ink)" : "var(--track)", "stroke-width": 1.5, fill: "none" }, e);
+    }
+    const dash = lost ? { "stroke-dasharray": `${(28 * (1 - lost)).toFixed(2)} ${(28 * lost).toFixed(2)}` } : {};
+    const line = (stroke, sw, extra) => svgEl("path", { d, fill: "none", stroke, "stroke-width": sw, "stroke-linejoin": "round", ...extra }, e);
+    if (lost) line("var(--fault)", wd);                                   // red share = packets lost
+    line(col, wd, dash);
+    line(on ? "var(--route-pale)" : "var(--sheet)", wd - (on ? 5 : 3), dash);
+    if (has(m.util)) { const core = (wd - (on ? 5 : 3)) * Math.min(1, m.util); if (core > 0.4) line(col, Math.max(1.2, core), dash); }   // filled share = load
+    svgEl("title", {}, e, `${route([l.a, l.b])}, ${l.cfg.bw} Mb/s\nDelay ${fmt(m.delay_ms, 2)} ms one way (${fmt(m.base_delay_ms, 2)} at start-up)\nJitter ${fmt(m.jitter_ms, 2)} ms\nLoss ${pct(m.loss, 2)}\nLoad ${pct(m.util)}\nModel weight ${fmt(m.w_link, 2)}`);
+
+    const level = (q) => Math.abs(q.uy) < 0.01 && q.l > 60, seg = run.seg.slice().sort((x, y) => level(y) - level(x) || y.l - x.l)[0], flat = level(seg);
+    let at = 0.5;                                                         // on a narrow screen, keep diagonal labels near the wide end
+    if (M.tall && !flat && Math.abs(seg.ux) > 0.1) at = Math.abs(seg.x - M.mid) < Math.abs(seg.x + seg.ux * seg.l - M.mid) ? 0.42 : 0.58;
+    const cx = seg.x + seg.ux * seg.l * at, cy = seg.y + seg.uy * seg.l * at;
+    const lines = [[has(m.delay_ms) ? fmt(m.delay_ms) + " ms" : `${l.cfg.bw} Mb/s`, on]];
+    if (lost) lines.unshift([pct(m.loss) + " lost", true, "var(--fault)"]);
+    if ((m.util || 0) >= 0.005) lines.push([pct(m.util, 0) + " full", on || m.util > 0.85]);
+    if (flat) {                                                           // one line above the track
+      const t = svgEl("text", { x: cx, y: cy - wd / 2 - 13, "text-anchor": "middle", "font-size": 14 }, top);
+      lines.forEach(([txt, strong, fill], i) => svgEl("tspan", { dx: i ? 10 : 0, "font-weight": strong ? 700 : 400, style: `fill:${fill || (strong ? "var(--ink)" : "var(--quiet)")}` }, t, txt));
+    } else {
+      const left = M.tall && (cx < M.mid - 20 || cx > M.W * 0.8 && !seg.ux), off = wd / 2 + (M.tall && seg.ux && seg.uy ? 17 : 12), under = M.tall && seg.uy && Math.abs(seg.ux) > 1.5 * Math.abs(seg.uy);
+      lines.forEach(([txt, strong, fill], i) => svgEl("text", { x: under ? cx - 8 : cx + (left ? -off : off), y: cy + (under ? wd / 2 + 22 : 5) + (i - (lines.length - 1) / 2) * 17, "text-anchor": under ? "middle" : left ? "end" : "start", "font-size": 14,
+        "font-weight": strong ? 700 : 400, style: `fill:${fill || (strong ? "var(--ink)" : "var(--quiet)")};paint-order:stroke`, stroke: "var(--sheet)", "stroke-width": 4 }, top, txt));
+    }
+  });
+
+  // when the path changes, draw the new route once from source to destination
+  if ((S.live || S.playing) && shownPath && !same(shownPath, s.path) && s.path && !calm.matches) {
+    const all = [src, ...s.path, dst].filter((n) => S.pos[n]), pts = [];
+    all.slice(1).forEach((b, i) => { const k = track(all[i], b); pts.push(...(i ? k.slice(1) : k)); });
+    const sweep = svgEl("path", { d: dOf(pts), fill: "none", stroke: "var(--route)", "stroke-width": 26, "stroke-linejoin": "round", pathLength: 1, "stroke-dasharray": "1 1", id: "sweep" });
+    sweep.animate([{ strokeDashoffset: 1, opacity: .55 }, { strokeDashoffset: 0, opacity: .55, offset: .75 }, { strokeDashoffset: 0, opacity: 0 }], { duration: 1100, easing: "ease-out", fill: "forwards" }).onfinish = () => sweep.remove();
+    svg.insertBefore(sweep, top);
+  }
+  shownPath = s.path;
+
+  const known = new Set(); if (S.topo.hosts) { const ip = s.ingestion && s.ingestion.peers || {}; Object.entries(S.topo.hosts).forEach(([h, i]) => { if (ip[i.ip]) known.add(h); }); }
+  Object.entries(S.pos).forEach(([n, p]) => {
+    const info = (S.topo.hosts || {})[n], mon = n[0] === "m"; if (mon && !$("showMon").checked) return;
+    const on = isSw(n) ? (s.path || []).includes(n) : n === src || n === dst;
+    const e = svgEl("g", { transform: `translate(${p.x},${p.y})`, class: "node" }, top);
+    const box = isSw(n) ? { x: -20, y: -15, width: 40, height: 30, rx: 3 } : mon ? { x: -11, y: -8, width: 22, height: 16, rx: 8 } : { x: -20, y: -15, width: 40, height: 30, rx: 15 };
+    svgEl("rect", { ...box, fill: on ? "var(--route)" : "var(--sheet)", stroke: on ? "var(--route)" : "var(--track)", "stroke-width": mon ? 1 : 2 }, e);
+    svgEl("text", { "text-anchor": "middle", y: mon ? 4 : 6, "font-size": mon ? 11 : 16, "font-weight": 700, style: `fill:${on ? "var(--on-route)" : "var(--ink)"}` }, e, n);
+    if (info && !mon && (!M.tall || n === src || n === dst)) svgEl("text", { ...(M.tall ? { x: 28, y: 5 } : n === src || n === dst ? { y: 32, "text-anchor": "middle" } : { x: -27, y: 5, "text-anchor": "end" }), "font-size": 13, class: "q" }, e, info.ip);
+    svgEl("title", {}, e, isSw(n) ? `${n}, OpenFlow switch` : mon ? `${n} ${info.ip}, monitor host that probes the links of ${info.switch}` :
+      `${n} ${info.ip} on ${info.switch}` + (n === src ? ", capture and probe source" : known.has(n) ? ", seen in captured traffic" : ""));
+    drag(e, n);
+  });
+  $("mapDesc").textContent = `Network map. ${src} to ${dst} uses ${route(s.path)}.` + (tested.length ? ` ${tested.map(route).join(" and ")} is being tested.` : "");
+}
+function drag(e, n) {
+  e.addEventListener("pointerdown", (ev) => {
+    if (ev.pointerType === "touch") return;                 // leave touch for scrolling
+    ev.preventDefault();
+    const svg = $("map"), move = (m) => { const q = new DOMPoint(m.clientX, m.clientY).matrixTransform(svg.getScreenCTM().inverse()); S.pos[n] = { x: q.x, y: q.y }; drawMap(); };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", () => { removeEventListener("pointermove", move); try { localStorage.setItem(layoutKey(), JSON.stringify(S.pos)); } catch (x) { /* private mode */ } }, { once: true });
+  });
+}
+function drawKey() {
+  const k = (svg, text) => `<span><svg width="40" height="20" aria-hidden="true">${svg}</svg>${text}</span>`;
+  $("key").innerHTML =
+    k(`<path d="M0,10H40" stroke="var(--route)" stroke-width="14"/><path d="M0,10H40" stroke="var(--route-pale)" stroke-width="9"/><path d="M0,10H40" stroke="var(--route)" stroke-width="3"/>`, "in use; filled core = load") +
+    k(`<path d="M0,10H40" stroke="var(--fault)" stroke-width="10"/><path d="M0,10H40" stroke="var(--track)" stroke-width="10" stroke-dasharray="11 4"/>`, "red share = packets lost") +
+    k(`<path d="M5,3V17M15,3V17M25,3V17M35,3V17" stroke="var(--quiet)" stroke-width="1.5"/><path d="M0,10H40" stroke="var(--track)" stroke-width="5"/>`, "one tick = 1 ms one way") +
+    k(`<path d="M0,10H40" stroke="var(--test)" stroke-width="16" stroke-dasharray="9 6"/><path d="M0,10H40" stroke="var(--track)" stroke-width="7"/>`, "being tested") +
+    `<span>wider = more capacity (configured)</span>` +
+    (S.live ? `<span>moving marks = packets counted by the switches</span>` : "");
+}
+{
+  $("showMon").addEventListener("change", drawMap);
+  $("resetLayout").addEventListener("click", () => { try { localStorage.removeItem(layoutKey()); } catch (e) { /* private mode */ } layout(); drawMap(); });
+}
+
+// Live only: marks follow the OpenFlow packet counters. A recording has no
+// per-packet data, so nothing moves on its map.
+const flying = [], credit = {};
+let frameT = 0;
+function frame(ts) {
+  const dt = Math.min(0.1, (ts - frameT) / 1000 || 0); frameT = ts;
+  if (S.playing) advance(dt);
+  let layer = $("dots");
+  if (S.live && S.topo && M && !calm.matches && S.flows.length) {
+    if (!layer) layer = svgEl("g", { id: "dots" }, $("map"));
+    S.flows.forEach((f) => {
+      if (!["user", "probe", "monitor"].includes(f.cls) || (f.cls === "monitor" && !$("showMon").checked)) return;
+      const k = `${f.from}>${f.to}>${f.cls}`; credit[k] = (credit[k] ?? Math.random()) + Math.min(14, 2.5 * Math.log10(1 + f.pps)) * dt;
+      if (credit[k] < 1 || flying.length > 400 || !S.pos[f.from] || !S.pos[f.to]) return;
+      credit[k] = 0;
+      const key = linkKey(f.from, f.to), m = now().links[key] || {}, l = S.topo.links.find((x) => `${x.a}-${x.b}` === key); if (!l) return;
+      const pts = track(l.a, l.b); if (l.a !== f.from) pts.reverse();
+      flying.push({ e: svgEl("circle", { r: 3, fill: f.cls === "user" ? "var(--ink)" : f.cls === "probe" ? "var(--test)" : "var(--track)" }, layer), run: pointsAlong(pts), k: 0, dur: 0.6 + Math.min(2.5, (m.delay_ms || 1) / 15) });
+    });
+  }
+  for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.k += dt / f.dur;
+    if (f.k >= 1 || !S.live) { f.e.remove(); flying.splice(i, 1); continue; }
+    const p = f.run.at(f.run.len * f.k); f.e.setAttribute("cx", p.x - p.uy * 4); f.e.setAttribute("cy", p.y + p.ux * 4); }
+  requestAnimationFrame(frame);
+}
+
+// ------------------------------------------------------------- top answers --
+function drawState() {
+  const s = now(), w = rules(S.cfg), { src, dst } = ends(), v = seriesAt(S.live ? s.t : S.T), tel = pathTelemetry(s);
+  $("pathLead").textContent = S.live ? `${src} to ${dst} is using` : `At ${fmt(S.T, 0)} s, ${src} to ${dst} was using`;
+  $("pathNow").textContent = route(s.path);
+  const loss = Math.max(v.loss ?? 0, S.recorded.loss ? 0 : tel ? tel.loss : 0), lossKnown = has(v.loss) || tel;
+  const full = tel && tel.util > (S.cfg.trigger_util ?? 0.85);
+  let head = !lossKnown && !tel ? "Not measured yet" : loss > w.loss ? "No, it is losing packets" : tel && tel.loss > w.loss ? "No, a link on it is losing packets" : full ? "Yes, but a link on it is nearly full" : "Yes";
+  const bits = [];
+  if (has(v.loss)) bits.push(`${pct(v.loss)} of packets lost`); else if (tel) bits.push(`${pct(tel.loss)} loss on its links`);
+  if (has(v.rtt)) bits.push(`${fmt(v.rtt, 0)} ms TCP round trip`); else if (tel) bits.push(`${fmt(tel.delay)} ms one way`);
+  $("health").innerHTML = `<b class="${/^No,/.test(head) ? "fault" : ""}">${head}</b>${bits.join(", ")}${bits.length ? "." : ""}`;
+
+  const r = running(), c = campaign(), done = doneTours(), swap = done.filter((t) => t.swap).pop(), last = done[done.length - 1], later = swap ? done.filter((t) => t.id > swap.id).length : 0;
+  let change, why;
+  if (r || c) {
+    const o = r || c, at = r ? r.t : null, others = o.arms.filter((a) => !a.incumbent).map((a) => routeHtml(a.path)).join(" and ");
+    change = `<b>Testing another path</b>${at !== null ? `Since ${fmt(at, 0)} s, ` : ""}${others} against the path in use. Traffic has not moved.`;
+    why = `<b>${triggerText(o.trigger)}</b>The engine probes both paths in turn before it decides.`;
+  } else if (swap) {
+    change = `<b>It moved at ${fmt(tourEnd(swap), 0)} s</b>From ${routeHtml((heldArm(swap) || {}).path)} to ${routeHtml(swap.swap.path)}.` + (last !== swap ? ` ${later} later tournament${later === 1 ? "" : "s"} kept it.` : "");
+    why = `<b>${triggerText(swap.trigger)}</b>${reason(swap, w)}`;
+  } else if (last) {
+    change = `<b>Nothing has moved</b>The last tournament, at ${fmt(last.t, 0)} s, kept the path.`; why = `<b>${triggerText(last.trigger)}</b>${reason(last, w)}`;
+  } else { change = `<b>Nothing yet</b>${s.path ? "This is the path Dijkstra chose from start-up delays." : "The engine is measuring the idle network."}`; why = `<b>No tournament has run</b>One starts when a link loses packets or fills up, or every ${S.cfg.tournament_period_s ?? 90} s.`; }
+  $("change").innerHTML = change; $("why").innerHTML = why;
+
+  const day = S.meta.engine_start ? new Date(S.meta.engine_start * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
+  $("mode").innerHTML = S.live ? "<b>Live</b>, measured now on the testbed" : `<b>Recording</b> of a testbed run${day ? ", " + day : ""}`;
+  $("mapNote").textContent = S.live ? (S.flowsOk === false ? "The switch counters are not answering; link figures are still live." : "Link figures from the engine's latest sweep")
+    : `Link figures recorded at ${fmt(s.t, 0)} s` + (S.T - s.t > 6 ? "; none were saved while the tournament ran" : "");
+}
+function triggerText(t) {
+  const m = /^link (\S+) loss ([\d.]+)/.exec(t || ""), u = /^link (\S+) util\w* ([\d.]+)/.exec(t || "");
+  if (m) return `${m[1].replace("-", "–")} was losing ${pct(+m[2], 0)}`;
+  if (u) return `${u[1].replace("-", "–")} was ${pct(+u[2], 0)} full`;
+  if (t === "periodic") return "A routine check";
+  return esc((t || "Not recorded").replace(/^./, (c) => c.toUpperCase()));
+}
+
+// --------------------------------------------------------------- timeline --
+// Recordings: what iperf3 measured at the receiver, second by second.
+// Live runs: link probes added up along the path in use.
+function buildSeries() {
+  const rep = S.report || {}, t0 = S.meta.engine_start;
+  S.recorded = { loss: null, rtt: null };
+  if (!S.live && t0 && (rep.udp_intervals || []).length) S.recorded.loss = rep.udp_intervals.map((x) => ({ t: x.t - t0, v: x.lost_pct / 100, mbps: x.mbps, jitter: x.jitter_ms }));
+  if (!S.live && t0 && (rep.tcp_intervals || []).length) S.recorded.rtt = rep.tcp_intervals.map((x) => ({ t: x.t - t0, v: x.rtt_ms }));
+}
+const telSeries = (k) => { const out = []; S.samples.forEach((s) => { if (out.length && out[out.length - 1].t === s.t) return; const p = pathTelemetry(s); if (p) out.push({ t: s.t, v: p[k] }); }); return out; };
+function seriesAt(t) { const g = (r) => { const x = r && rowAt(r, t); return x ? x.v : null; }; return { loss: g(S.recorded.loss), rtt: g(S.recorded.rtt) }; }
+function marks() {
+  const m = S.meta, out = [];
+  if (m.congestion_start && m.engine_start && !S.events.length) { const t = m.congestion_start - m.engine_start;
+    out.push([t, m.scenario === "loss" ? `${fmt(m.loss_pct, 0)}% loss set on a link` : `${fmt(m.udp_mbps, 0)} Mb/s flood starts`]);
+    if (m.congest_for) out.push([t + m.congest_for, "flood ends"]); }
+  const names = { congest: "flood started", stop_congest: "flood stopped", degrade: "degraded", repair: "repaired", tournament: "tournament asked for", stop: "stopped" };
+  S.events.filter((e) => has(e.engine_t)).forEach((e) => out.push([e.engine_t, `${(e.params || {}).link ? e.params.link.replace("-", "–") + " " : ""}${names[e.action] || e.action}`]));
+  S.tours.filter((t) => t.swap).forEach((t) => out.push([tourEnd(t), "traffic moves", true]));
+  return out.sort((a, b) => a[0] - b[0]);
+}
+let X = null;
+function drawTrace() {
+  const svg = $("trace"), box = svg.parentElement, W = Math.max(260, box.clientWidth - parseFloat(getComputedStyle(box).paddingLeft) * 2), small = W < 560;
+  const loss = S.recorded.loss || telSeries("loss"), rtt = S.recorded.rtt || telSeries("delay");
+  const L = small ? 0 : 168, R = small ? 0 : 42, t0 = 0, t1 = Math.max(S.last, 10), sx = (t) => L + (Math.max(t, t0) - t0) / (t1 - t0) * (W - L - R);
+  svg.innerHTML = ""; const add = (tag, a, txt) => svgEl(tag, a, svg, txt);
+  const v = S.live ? { loss: (loss[loss.length - 1] || {}).v, rtt: (rtt[rtt.length - 1] || {}).v } : { loss: (rowAt(loss, S.T) || {}).v, rtt: (rowAt(rtt, S.T) || {}).v };
+  const late = []; let y = 0; const label = (name, val, h) => {
+    if (small) { late.push(["text", { x: 0, y: y + 13, "font-size": 14, class: "q", style: "paint-order:stroke", stroke: "var(--sheet)", "stroke-width": 5 }, name]); if (val) add("text", { x: W, y: y + 13, "font-size": 14, "font-weight": 700, "text-anchor": "end" }, val); y += 20; }
+    else { add("text", { x: 0, y: y + (val ? h / 2 - 3 : h / 2 + 5), "font-size": 14, class: "q" }, name); if (val) add("text", { x: 0, y: y + h / 2 + 17, "font-size": 18, "font-weight": 700 }, val); } };
+  // event names, stacked when they would collide
+  const ends_ = [], evs = marks().filter(([t]) => t >= t0 && t <= t1).map(([t, n, move]) => { const w = n.length * 6.9 + 12, x = sx(t), flip = x + w > W, a = flip ? x - w : x; let row = ends_.findIndex((e) => e <= a); if (row < 0) row = ends_.length; ends_[row] = a + w; return { x, n, move, flip, row: Math.min(row, 3) }; });
+  const top = Math.min(4, Math.max(1, ends_.length)) * 18 + 4; y = top;
+  // path in use
+  label("Path in use", "", 30);
+  const segs = []; S.samples.forEach((s) => { const l = segs[segs.length - 1]; if (l && same(l.p, s.path)) l.b = s.t; else { if (l) l.b = s.t; segs.push({ a: segs.length ? s.t : t0, b: s.t, p: s.path }); } });
+  if (segs.length) segs[segs.length - 1].b = t1;
+  segs.forEach((g, i) => { const x = sx(g.a), w = Math.max(1, sx(g.b) - x - (i < segs.length - 1 ? 2 : 0)), cur = same(g.p, now().path), txt = route(g.p);
+    add("rect", { x, y: y + 2, width: w, height: 26, fill: cur ? "var(--route)" : "var(--route-pale)" });
+    if (w > txt.length * 8.4) late.push(["text", { x: x + w / 2, y: y + 20, "font-size": 14, "font-weight": 700, "text-anchor": "middle", stroke: cur ? "var(--route)" : "var(--route-pale)", "stroke-width": 6, style: `paint-order:stroke;fill:${cur ? "var(--on-route)" : "var(--ink)"}` }, txt]); });
+  y += 38;
+  label("Tournaments", "", 24);
+  add("line", { x1: L, x2: W - R, y1: y + 12, y2: y + 12, stroke: "var(--rule)" });
+  S.tours.forEach((t) => { const e = add("g", { style: "cursor:pointer" }), x = sx(t.t), w = Math.max(16, sx(tourEnd(t)) - x);
+    svgEl("rect", { x, y: y + 2, width: w, height: 20, fill: t.swap ? "var(--test)" : "var(--sheet)", stroke: "var(--test)", "stroke-width": 1.5 }, e);
+    svgEl("text", { x: x + w / 2, y: y + 17, "font-size": 13, "text-anchor": "middle", "font-weight": 700, style: `fill:${t.swap ? "var(--sheet)" : "var(--ink)"}` }, e, t.id);
+    svgEl("title", {}, e, `Tournament ${t.id}, ${fmt(t.t, 0)} to ${fmt(tourEnd(t), 0)} s: ${t.swap ? "moved" : "kept the path"}`);
+    e.addEventListener("click", () => { S.sel = t.id; if (!S.live) seek(tourEnd(t) + 0.1); renderAll(); }); });
+  y += 36;
+  const plot = (rows, name, val, unit, colour, h, area, limit) => {
+    label(name, val, h); if (!rows.length) { add("text", { x: L, y: y + h / 2 + 5, "font-size": 14, class: "q" }, "not measured in this run"); y += h + 14; return; }
+    const mx = Math.max(...rows.map((r) => r.v), 0), hi = unit === "%" ? niceMax(Math.max(mx * 100, 5)) / 100 : niceMax(Math.max(mx, 10)), sy = (q) => y + h - q / hi * (h - 4);
+    [0, hi].forEach((q) => { add("line", { x1: L, x2: W - R, y1: sy(q), y2: sy(q), stroke: "var(--rule)" });
+      add("text", { x: small ? W : W - R + 7, y: sy(q) + (!small ? 5 : q ? 14 : -4), "font-size": 13, class: "q", "text-anchor": small ? "end" : "start" }, unit === "%" ? `${+(q * 100).toFixed(1)}%` : `${+q.toFixed(0)}`); });
+    let d = "", dA = ""; rows.forEach((r, i) => { const brk = !i || r.t - rows[i - 1].t > 7, px = sx(r.t).toFixed(1), py = sy(r.v).toFixed(1); if (brk && i) dA += `V${sy(0)}Z`; d += `${brk ? "M" : "L"}${px},${py}`; dA += brk ? `M${px},${sy(0)}V${py}` : `L${px},${py}`; });
+    if (area) add("path", { d: dA + `V${sy(0)}Z`, fill: colour, opacity: .25 });
+    add("path", { d, fill: "none", stroke: colour, "stroke-width": 2, "stroke-linejoin": "round" });
+    if (limit && limit < hi) { add("line", { x1: L, x2: W - R, y1: sy(limit), y2: sy(limit), stroke: "var(--fault)", "stroke-dasharray": "2 4" }); }
+    y += h + 14; };
+  plot(loss, S.recorded.loss ? "UDP packets lost" : "Loss on the path", has(v.loss) ? pct(v.loss) : "–", "%", "var(--fault)", small ? 58 : 62, true, rules(S.cfg).loss);
+  plot(rtt, S.recorded.rtt ? "TCP round trip" : "Delay, one way", has(v.rtt) ? fmt(v.rtt, S.recorded.rtt ? 0 : 1) + " ms" : "–", "ms", "var(--ink)", small ? 70 : 74, false);
+  const bottom = y - 10, step = [5, 10, 15, 30, 60, 120, 300, 600].find((k) => (t1 - t0) / k <= (small ? 5 : 11)) || 1200;
+  for (let t = 0; t <= t1; t += step) if (sx(t) < W - R - 14 || !t) add("text", { x: sx(t), y: bottom + 18, "font-size": 13, class: "q", "text-anchor": t ? "middle" : "start" }, t ? `${t} s` : "0");
+  evs.forEach((e) => { const ty = 13 + e.row * 18; add("line", { x1: e.x, x2: e.x, y1: ty - 10, y2: bottom, stroke: e.move ? "var(--route)" : "var(--ink)", "stroke-width": 1.5, "stroke-dasharray": e.move ? "" : "4 3" });
+    add("text", { x: e.flip ? e.x - 6 : e.x + 6, y: ty, "font-size": 13.5, "font-weight": 700, "text-anchor": e.flip ? "end" : "start", style: `fill:${e.move ? "var(--route)" : "var(--ink)"}` }, e.n); });
+  if (!S.live) { const x = sx(S.T); add("line", { x1: x, x2: x, y1: top - 2, y2: bottom, stroke: "var(--ink)", "stroke-width": 2.5 });  }
+  late.forEach((a) => add(...a));
+  svg.setAttribute("viewBox", `0 0 ${W} ${bottom + 24}`); svg.style.height = bottom + 24 + "px";
+  X = { inv: (px) => t0 + (px - L) / (W - L - R) * (t1 - t0) };
+  $("scrub").style.paddingLeft = 0; $("scrub").style.width = `calc(100% - ${L + R - 12}px)`; $("scrub").style.marginLeft = Math.max(0, L - 6) + "px"; if (small) $("scrub").style.width = "100%";
+}
+function drawTraceText() {
+  $("clock").textContent = S.live ? `${fmt((S.status || {}).t, 0)} s` : `${fmt(S.T, 0)} of ${fmt(S.last, 0)} s`;
+  $("scrub").max = Math.floor(S.last); $("scrub").value = S.T;
+  $("traceNote").textContent = S.live ? "Loss and delay are the engine's link probes added up along the path in use." :
+    S.recorded.loss || S.recorded.rtt ? "Loss was measured by iperf3 at the receiver, round trip by the sender's TCP stack, once a second. Dotted red line: the engine's loss limit." :
+    "This recording has no receiver measurements, so loss and delay are the engine's link probes added up along the path in use.";
+}
+// If the engine's probes rank the two paths the other way round, say so next to the TCP figure.
+function probesDisagree() {
+  const t = S.tours.find((x) => x.swap), x = t && keyTest(t); if (!x || !(x.rtt_ratio > 1.1)) return "";
+  return `<p class="small quiet">The engine's own probes found the opposite for round trip: ${fmt(heldArm(t).mean_rtt_ms)} ms on the old path and ${fmt(armOfTest(t, x).mean_rtt_ms)} ms on the new one. This move was made to stop the loss, not to save time.</p>`;
+}
+const avg = (rows, a, b, k) => { const v = (rows || []).filter((r) => r.t >= a && r.t < b).map((r) => r[k]).filter(has); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
+function drawCompare() {
+  const u = S.report && S.report.user_traffic, box = $("compare"); box.innerHTML = "";
+  if (S.live || !u || !u.udp_h1_h2_after_swap) return;
+  const b = u.udp_h1_h2_congested_before_swap || {}, a = u.udp_h1_h2_after_swap || {}, t = u.tcp_h1_h2_rtt_ms || {}, ev = S.meta.congestion_start - S.meta.engine_start;
+  const m = (o) => o && o.n ? o.mean : null, idle = (k) => avg(S.recorded.loss, 0, ev - 1, k), il = idle("v");
+  const row = (n, x, y, z, d, unit) => `<tr><td>${n}</td><td class="n">${has(x) ? fmt(x, d) + unit : "no UDP yet"}</td><td class="n">${fmt(y, d)}${unit}</td><td class="n"><b>${fmt(z, d)}${unit}</b></td></tr>`;
+  box.innerHTML = `<h3>Before and after the move, averaged over the run</h3><table class="versus" style="max-width:760px"><tr><th></th><th class="n">Before the fault</th><th class="n">With the fault, old path</th><th class="n">After the move</th></tr>` +
+    row("UDP packets lost", has(il) ? il * 100 : null, m(b.loss_pct), m(a.loss_pct), 2, "%") + row("UDP received", idle("mbps"), m(b.rx_mbps), m(a.rx_mbps), 2, " Mb/s") +
+    row("UDP jitter", idle("jitter"), m(b.jitter_ms), m(a.jitter_ms), 3, " ms") + row("TCP round trip", m(t.idle), m(t.congested_before_swap), m(t.after_swap), 1, " ms") + `</table>` +
+    (m(t.idle) > m(t.after_swap) * 1.5 ? `<p class="small quiet" style="margin-top:8px">The TCP round trip was already ${fmt(m(t.idle), 0)} ms on the old path before the fault, so the lower figure after the move is not only from escaping the fault.</p>` : "") + probesDisagree();
+}
+
+// ------------------------------------------------------------- tournaments --
+function drawTours() {
+  const w = rules(S.cfg), done = doneTours().slice().reverse(), r = running(), c = campaign(), sel = selected();
+  let h = "";
+  if (r || c) { const o = r || c; h += `<li><button aria-pressed="${!sel}" data-id=""><span>${o.id}</span><span><b>Running</b> <span class="quiet">${triggerText(o.trigger)}</span></span></button></li>`; }
+  h += done.map((t) => `<li><button aria-pressed="${sel === t}" data-id="${t.id}" class="${t.swap ? "moved" : ""}"><span>${t.id}<br><span class="small quiet">${fmt(t.t, 0)} s</span></span>
+    <span><b>${t.swap ? `Moved to ${esc(route(t.swap.path))}` : `Kept ${esc(route((t.incumbent || {}).path || (heldArm(t) || {}).path))}`}</b><br><span class="small quiet">${reason(t, w)}</span></span></button></li>`).join("");
+  $("tours").innerHTML = h ? `<ol class="tours">${h}</ol>` : `<p class="quiet">None ${S.live ? "yet" : "at this point in the run"}. A tournament sends test probes down each candidate path in turn and compares the results.</p>`;
+  $("tours").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { S.sel = b.dataset.id ? +b.dataset.id : null; drawTours(); drawTour(); const n = $("tours").querySelector("[aria-pressed=true]"); if (n) n.focus({ preventScroll: true }); }));
+}
+function selected() {
+  const done = doneTours(), pick = S.sel !== null && done.find((t) => t.id === S.sel);
+  if (pick) return pick;
+  if (running() || campaign()) return null;
+  return done.filter((t) => t.swap).pop() || done[done.length - 1] || null;
+}
+function armsTable(arms, rows) {
+  return `<div class="wide"><table class="versus"><tr><th>Path</th>${rows.map(([n]) => `<th class="n">${n}</th>`).join("")}</tr>` +
+    arms.map((a) => `<tr><td>${routeHtml(a.path)}<br><span class="small quiet">${a.incumbent ? "in use, " : ""}${esc(algosOf(a.label))}</span></td>${rows.map(([, f]) => `<td class="n">${f(a)}</td>`).join("")}</tr>`).join("") + `</table></div>`;
+}
+function drawTour() {
+  const box = $("tour"), w = rules(S.cfg), t = selected(), c = campaign(), r = running(); box.hidden = false;
+  if (!t && c) {
+    const cur = c.current || {}, per = c.arms.map((a) => a.frames || []), done = per.reduce((s, f) => s + f.length, 0), all = c.arms.length * c.frames_per_arm;
+    box.innerHTML = `<h2>Tournament ${c.id} is running</h2><p style="margin:4px 0 12px">${triggerText(c.trigger)}. Round ${cur.round || "–"} of ${c.frames_per_arm}, probing ${routeHtml(cur.path)}. ${done} of ${all} measurements done.</p>` +
+      armsTable(c.arms, [["Probes back", (a) => `${a.recv ?? 0} of ${a.sent ?? 0}`], ["Last round", (a) => { const f = (a.frames || []).slice(-1)[0]; return f ? fmt(f.rtt_ms) + " ms" : "–"; }]]) + roundsChart(c.arms, per, c.frames_per_arm);
     return;
   }
-  const vis = S.tournaments.filter(visibleTour);
-  const t = (S.selTour !== null && vis.find((x) => x.id === S.selTour)) || vis[vis.length - 1];
-  if (!t) { $("tourTitle").textContent = "Tournament"; box.innerHTML = "No tournament yet."; return; }
-  $("tourTitle").textContent = `Tournament #${t.id} at ${fmt(t.t, 1)} s`;
-  const ex = explain(t);
-  let h = `<div class="explain"><p>Trigger: <b>${esc(t.trigger)}</b></p><p><b>${esc(ex.verdict)}</b></p>` +
-          ex.lines.map((l) => `<p>${l}</p>`).join("") + `</div>`;
-  h += `<div class="muted" style="margin:6px 0 3px">Paths each algorithm computed on the measured graph</div>
-    <table><tr><th>algorithm</th><th>path</th><th class="num">J(P)</th><th class="num">ms</th></tr>` +
-    (t.algorithms || []).map((a) => `<tr><td>${esc(a.algorithm)}</td><td>${pathTxt(a.path)}</td>
-      <td class="num">${fmt(a.J, 3)}</td><td class="num">${fmt(a.runtime_ms, 2)}</td></tr>`).join("") + `</table>`;
+  if (!t && r) { box.innerHTML = `<h2>Tournament ${r.id} is running</h2><p style="margin:4px 0 12px">${triggerText(r.trigger)}. The engine is probing these paths in turn, ${r.arms[0].valid_frames ?? "several"} rounds each. The result comes at ${fmt(tourEnd(r), 0)} s.</p>` +
+      `<ul style="list-style:none">${r.arms.map((a) => `<li>${routeHtml(a.path)} <span class="quiet">${a.incumbent ? "in use" : "chosen by " + esc(algosOf(a.label))}</span></li>`).join("")}</ul>`; return; }
+  if (!t) { box.hidden = true; return; }
+  let h = `<h2>Tournament ${t.id}: ${t.swap ? `moved to ${esc(route(t.swap.path))}` : "kept the path in use"}</h2><p class="quiet" style="margin:2px 0 12px">Started at ${fmt(t.t, 0)} s, took ${fmt(t.duration_s, 0)} s. ${triggerText(t.trigger)}.</p>`;
   if (t.arms) {
-    h += `<div class="muted" style="margin:8px 0 3px">Measured arms (400 probes each)</div><div class="scroll"><table>
-      <tr><th>arm</th><th>path</th><th class="num">RTT ms</th><th class="num">back</th><th class="num">TTL hops</th>
-      <th class="num">BW Mb/s</th><th class="num">thr Mb/s</th><th class="num">Goodness</th><th class="num">micro var</th></tr>` +
-      t.arms.map((a) => `<tr><td>${esc(a.label)}</td><td>${pathTxt(a.path)}</td><td class="num">${fmt(a.mean_rtt_ms, 1)}</td>
-        <td class="num">${a.recv}/${a.sent}</td><td class="num">${a.ttl_switch_hops}</td><td class="num">${fmt(a.bottleneck_bw_mbps, 1)}</td>
-        <td class="num">${fmt(a.throughput_mbps, 1)}</td><td class="num">${fmt(a.goodness, 2)}</td>
-        <td class="num" title="within-block / across-block variance of log10 RTT">${fmt(a.micro_within_block_var, 4)} / ${fmt(a.micro_across_block_var, 4)}</td></tr>`).join("") +
-      `</table></div>`;
+    h += armsTable(t.arms, [["Probes lost", (a) => `<span class="${lostShare(a) > w.loss ? "fault" : ""}">${lostText(a)}</span>`], ["Round trip", (a) => fmt(a.mean_rtt_ms) + " ms"], ["Usable bandwidth", (a) => fmt(a.bottleneck_bw_mbps) + " Mb/s"]]);
+    h += `<h3>What a move needs</h3>` + gates(t, w) + `<h3>The evidence</h3>` + roundsChart(t.arms, framesOf(t), 0);
+  } else h += `<p>${reason(t, w)}</p>`;
+  h += `<details ${drawTour.open ? "open" : ""}><summary>All figures</summary><h3>Path each algorithm chose</h3><div class="wide"><table><tr><th>Algorithm</th><th>Path</th><th class="n">Cost J(P)</th><th class="n">Run time</th></tr>` +
+    (t.algorithms || []).map((a) => `<tr><td>${esc(a.algorithm)}</td><td>${routeHtml(a.path)}</td><td class="n">${fmt(a.J, 3)}</td><td class="n">${fmt(a.runtime_ms, 2)} ms</td></tr>`).join("") + `</table></div>`;
+  if (t.arms) {
     const om = t.omnibus_rm_anova || {};
-    h += `<p class="muted">Omnibus repeated-measures ANOVA on log10 RTT: F(${om.df1},${om.df2}) = ${fmt(om.F, 1)},
-      p = ${fmtP(om.p)}, partial eta^2 = ${fmt(om.eta2_partial, 3)}, subjects (rounds) = ${om.subjects}</p>`;
-    h += `<div class="scroll"><table><tr><th>challenger vs in use</th><th class="num">F</th><th class="num">p</th><th class="num">p Holm</th>
-      <th class="num">eta^2p</th><th class="num">RTT ratio [95% CI]</th><th class="num">dG</th><th>constraint</th><th class="num">C</th></tr>` +
-      (t.tests || []).map((x) => `<tr><td>${esc(x.challenger)}</td><td class="num">${fmt(x.F, 1)}</td><td class="num">${fmtP(x.p)}</td>
-        <td class="num">${fmtP(x.p_holm)}</td><td class="num">${fmt(x.eta2_partial, 3)}</td>
-        <td class="num">${fmt(x.rtt_ratio, 3)} [${fmt(x.rtt_ratio_ci[0], 3)}, ${fmt(x.rtt_ratio_ci[1], 3)}]</td>
-        <td class="num">${fmt(x.delta_goodness, 2)}</td><td>${esc(x.confidence.constraint || "-")}</td>
-        <td class="num">${fmt(x.confidence.C, 3)}</td></tr>`).join("") + `</table></div>`;
-    h += confBars(t);
-    const perArm = t.arms.map((a) => (a.frame_log10_rtt || []).map((v, i) => ({ round: i + 1, rtt_ms: v === null ? null : Math.pow(10, v) })));
-    h += miniChart(t.arms, perArm);
+    h += `<h3>Each path as measured</h3><div class="wide"><table><tr><th>Path</th><th class="n">Probes back</th><th class="n">Hops by TTL</th><th class="n">Throughput</th><th class="n">Goodness</th><th class="n">Variance within blocks</th><th class="n">across blocks</th></tr>` +
+      t.arms.map((a) => `<tr><td>${routeHtml(a.path)}</td><td class="n">${a.recv} of ${a.sent}</td><td class="n">${a.ttl_switch_hops}</td><td class="n">${fmt(a.throughput_mbps, 2)} Mb/s</td><td class="n">${fmt(a.goodness, 2)}</td><td class="n">${pval(a.micro_within_block_var)}</td><td class="n">${pval(a.micro_across_block_var)}</td></tr>`).join("") + `</table></div>` +
+      `<h3>Tests against the path in use</h3><div class="wide"><table><tr><th>Path</th><th class="n">F</th><th class="n">p</th><th class="n">p, Holm</th><th class="n">Partial η²</th><th class="n">RTT ratio (95% interval)</th><th class="n">Goodness gain</th><th>Loss rule</th><th class="n">Confidence</th></tr>` +
+      (t.tests || []).map((x) => `<tr><td>${routeHtml(armOfTest(t, x).path)}</td><td class="n">${fmt(x.F, 1)}</td><td class="n">${pval(x.p)}</td><td class="n">${pval(x.p_holm)}</td><td class="n">${fmt(x.eta2_partial, 4)}</td>
+        <td class="n">${fmt(x.rtt_ratio, 3)} (${fmt(x.rtt_ratio_ci[0], 3)} to ${fmt(x.rtt_ratio_ci[1], 3)})</td><td class="n">${signed(x.delta_goodness, 2)}</td><td>${esc(x.confidence.constraint || "none")}</td><td class="n">${fmt(x.confidence.C, 4)}</td></tr>`).join("") + `</table></div>` +
+      `<p class="small quiet" style="margin-top:10px">All paths together, repeated-measures ANOVA on log10 round-trip time: F(${om.df1}, ${om.df2}) = ${fmt(om.F, 1)}, p = ${pval(om.p)}, partial η² = ${fmt(om.eta2_partial, 4)}, ${om.subjects} rounds. Engine's own words: ${esc(t.result)}.</p>`;
   }
-  box.innerHTML = h;
+  box.innerHTML = h + `</details>`;
+  box.querySelector("details").addEventListener("toggle", (e) => (drawTour.open = e.target.open));
 }
 
-function renderHistory() {
-  const vis = S.tournaments.filter(visibleTour).slice().reverse();
-  const box = $("histBox");
-  if (!vis.length) { box.innerHTML = "Nothing yet."; return; }
-  box.classList.remove("muted");
-  box.innerHTML = vis.map((t) => {
-    const ex = explain(t);
-    const best = (t.tests || []).slice().sort((a, b) => b.confidence.C - a.confidence.C)[0];
-    let why;
-    if (t.swap) why = best && best.confidence.constraint === "repair"
-      ? "path in use broke the loss budget; challenger delivered cleanly"
-      : `challenger ${best ? fmt(100 * (1 - best.rtt_ratio), 0) + "% faster" : ""}, better Goodness`;
-    else if (!t.arms) why = "all algorithms agreed";
-    else if (best) why = `best challenger ${esc(best.challenger)}: C ${fmt(best.confidence.C, 2)} < ${W().thr}` +
-      (best.rtt_ratio < 1 && best.delta_goodness < 0 ? " (faster but much less bandwidth)" :
-       best.rtt_ratio > 1 ? " (slower)" : "") + (best.confidence.constraint === "violates" ? ", breaks loss budget" : "");
-    else why = ex.verdict;
-    return `<div class="hitem ${t.swap ? "swap" : ""} ${S.selTour === t.id ? "sel" : ""}" data-id="${t.id}">
-      <b>#${t.id}</b> <span class="muted">${fmt(t.t, 0)} s, ${esc(t.trigger)}</span><br>
-      ${t.swap ? `<b style="color:#7dffb0">SWITCH ${esc(t.swap.from)} -&gt; ${esc(t.swap.to)}</b> <span class="pathchip">${pathTxt(t.swap.path)}</span>`
-               : `<span>${esc(t.result)}</span>`}
-      <div class="why">${why}</div></div>`;
-  }).join("");
-  box.querySelectorAll(".hitem").forEach((el) => el.addEventListener("click", () => {
-    S.selTour = +el.dataset.id; renderTournament(); renderHistory(); }));
+// ----------------------------------------------------------------- tables --
+function spark(key, hi) {
+  const W = 190, H = 24, rows = S.samples.filter((s) => s.links[key] && has(s.links[key].delay_ms)), sx = (t) => t / Math.max(S.last, 1) * W, sy = (v) => H - 2 - Math.min(v, hi) / hi * (H - 4);
+  let d = ""; rows.forEach((s, i) => { d += `${!i || s.t - rows[i - 1].t > 7 ? "M" : "L"}${sx(s.t).toFixed(1)},${sy(s.links[key].delay_ms).toFixed(1)}`; });
+  const lines = marks().map(([t, , move]) => `<line x1="${sx(t)}" x2="${sx(t)}" y1="0" y2="${H}" stroke="${move ? "var(--route)" : "var(--track)"}" stroke-width="1"/>`).join("");
+  return `<svg class="spark" width="${W}" height="${H}" role="img" aria-label="Delay of ${key} over the run">${lines}<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="1.5"/>${S.live ? "" : `<line x1="${sx(S.T)}" x2="${sx(S.T)}" y1="0" y2="${H}" stroke="var(--ink)" stroke-width="2"/>`}</svg>`;
+}
+const atEnd = () => !S.live && S.status && S.status.links && S.T >= S.last - 0.5;
+function drawTables() {
+  const s = now(), fin = S.status ? sampleOf(S.status) : null, end = atEnd(), src = end ? fin.links : s.links, used = new Set(pathLinks(s.path).map(([a, b]) => linkKey(a, b))), w = rules(S.cfg);
+  let hi = 10; S.samples.forEach((x) => Object.values(x.links).forEach((l) => { if (has(l.delay_ms) && l.delay_ms < 1000) hi = Math.max(hi, l.delay_ms); })); hi = niceMax(hi);
+  const all = swLinks(), some = (k) => all.some((l) => has((src[`${l.a}-${l.b}`] || {})[k])), full = some("jitter_ms");
+  $("links").innerHTML = `<tr><th>Link</th><th class="n">Capacity</th><th class="n">Delay, one way</th><th>Delay over the run, 0 to ${hi} ms</th><th class="n">Loss</th><th class="n">Load</th>${full ? `<th class="n">Delay at start-up</th><th class="n">Jitter</th><th class="n">Free bandwidth</th>` : ""}<th class="n">Model weight</th></tr>` +
+    all.map((l) => { const k = `${l.a}-${l.b}`, m = src[k] || {}, set = [S.netem[`${l.a}->${l.b}`], S.netem[`${l.b}->${l.a}`]].filter((x) => x && !x.restored)[0];
+      return `<tr><td>${used.has(k) ? `<span class="route">${k.replace("-", "–")}</span> in use` : k.replace("-", "–")}${set ? `<br><span class="fault small">set by hand: ${fmt(set.loss_pct, 0)}% loss, ${fmt(set.delay_ms, 0)} ms</span>` : ""}</td><td class="n">${l.cfg.bw} Mb/s</td><td class="n">${fmt(m.delay_ms, 2)} ms</td><td>${spark(k, hi)}</td>
+        <td class="n ${m.loss > w.loss ? "fault" : ""}">${pct(m.loss, 2)}</td><td class="n">${pct(m.util)}</td>${full ? `<td class="n">${fmt(m.base_delay_ms, 2)} ms</td><td class="n">${fmt(m.jitter_ms, 2)} ms</td><td class="n">${fmt(m.avail_bw_mbps)} Mb/s</td>` : ""}<td class="n">${fmt(m.w_link, 3)}</td></tr>`; }).join("");
+  $("linkNote").textContent = `Measured by the engine's own probes and the switch port counters${S.live ? "" : `, at ${fmt(end ? fin.t : s.t, 0)} s`}. Loss, load and delay are running averages, so they fade over a few readings. Capacity is configured. The model weight runs from 0 (good) to 100; links under 10 ms all score close to 0.` + (full || S.live ? "" : " Jitter, start-up delay and free bandwidth were saved only for the end of this run.") + (S.live ? "" : " Gaps in the delay lines: a tournament was running and no link readings were saved.");
+
+  const ing0 = s.ingestion && has(s.ingestion.lines) ? s.ingestion : null, ing = ing0 || (!S.live && fin && fin.ingestion) || {}, late = !ing0 && has(ing.lines) && !end;
+  $("capNote").textContent = has(ing.lines) ? `tshark on ${ends().src} read ${num(ing.lines)} lines and the engine parsed ${num(ing.parsed)}` + (has(ing.empty_ack_rtt) ? `; ${num(ing.empty_ack_rtt)} had no ACK round-trip time, which is normal.` : ".") + (late ? " This recording kept these counts only for the end of the run, so they do not follow the timeline." : "") : "No packet capture figures were recorded.";
+  const names = {}; Object.entries(S.topo.hosts || {}).forEach(([h, i]) => (names[i.ip] = h));
+  const pr = Object.entries(ing.peers || {});
+  $("peers").innerHTML = pr.length ? `<tr><th>Host</th><th class="n">Packets in</th><th class="n">Packets out</th><th class="n">Rate in</th><th class="n">Rate out</th><th class="n">Hops by TTL</th><th class="n">ACK round trip</th><th class="n">Lowest</th></tr>` +
+    pr.map(([ip, p]) => `<tr><td><b>${esc(names[ip] || "unknown")}</b> ${esc(ip)}</td><td class="n">${num(p.packets_in)}</td><td class="n">${num(p.packets_out)}</td><td class="n">${fmt(p.rate_in_mbps, 2)} Mb/s</td><td class="n">${fmt(p.rate_out_mbps, 2)} Mb/s</td><td class="n">${p.estimated_hops}</td><td class="n">${fmt(p.ack_rtt_ema_ms)} ms</td><td class="n">${fmt(p.ack_rtt_min_ms)} ms</td></tr>`).join("") : "";
+  $("flows").innerHTML = S.traffic.length ? `<h3>iperf3 streams</h3><table style="max-width:640px"><tr><th>Stream</th><th>Hosts</th><th>Protocol</th><th class="n">Rate</th><th>State</th></tr>` + S.traffic.map((f) => `<tr><td>${esc(f.tag)}</td><td>${esc(f.src)} to ${esc(f.dst)}</td><td>${esc(String(f.proto).toUpperCase())}</td><td class="n">${fmt(f.rate_mbps)} Mb/s</td><td>${f.running ? "running" : "stopped"}</td></tr>`).join("") + `</table>` : "";
+  const q = end ? fin : s, fm = q.flow_mods, facts = [["Algorithm behind the path", esc(s.algo || "–")], ["Phase", esc((running() ? "tournament" : q.phase) || "–")], ["Moves and tournaments", `${doneTours().filter((t) => t.swap).length} and ${doneTours().length}`],
+    ["Wait before the next move", has(q.dwell) ? (q.dwell > 0 ? fmt(q.dwell, 0) + " s" : "none") : "not recorded here"], ["Switch rules sent", fm && has(fm.sent) ? `${num(fm.sent)}, ${num(fm.failed)} failed` : "not recorded here"]];
+  $("facts").innerHTML = facts.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("");
 }
 
-// ------------------------------------------------------------ controls --
-function renderControls() {
-  $("controlCard").style.display = S.live && S.replayIdx === null ? "" : "none";
-  const sel = $("dLink");
-  if (S.topo && !sel.options.length)
-    swLinks(S.topo).forEach((l) => sel.add(new Option(`${l.a}-${l.b} (${l.cfg.bw} Mb/s)`, `${l.a}-${l.b}`)));
-  const shaped = Object.entries(S.netem || {}).filter(([, v]) => !v.restored);
-  $("netemBox").innerHTML = shaped.length ? "Manual shaping active: " + shaped.map(([k, v]) =>
-    `${esc(k)} ${fmt(v.loss_pct, 0)}% loss ${fmt(v.delay_ms, 0)} ms`).join(", ") : "";
+function drawControls() {
+  $("controls").hidden = !S.live; if (!S.live) return;
+  const sel = $("dLink"); if (!sel.options.length) swLinks().forEach((l) => sel.add(new Option(`${l.a}–${l.b} (${l.cfg.bw} Mb/s)`, `${l.a}-${l.b}`)));
+  const set = Object.entries(S.netem || {}).filter(([, v]) => v && !v.restored);
+  $("netem").textContent = set.length ? "Set by hand now: " + set.map(([k, v]) => `${k.replace("->", " to ")} ${fmt(v.loss_pct, 0)}% loss, ${fmt(v.delay_ms, 0)} ms`).join("; ") + "." : "";
 }
+const SAID = { congest: "Flood started", stop_congest: "Flood stopped", degrade: "Link degraded", repair: "Link repaired", tournament: "Tournament asked for", stop: "Stop sent. The report is being written" };
 document.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", async () => {
   const act = b.dataset.act, body = { action: act };
   if (act === "congest") body.rate_mbps = +$("cRate").value;
   if (act === "degrade" || act === "repair") { body.link = $("dLink").value; body.loss_pct = +$("dLoss").value; body.delay_ms = +$("dDelay").value; }
-  if (act === "stop" && !confirm("Stop the experiment? The engine finishes its current probe frame, then everything shuts down and the report is written.")) return;
-  try {
-    b.disabled = true;
-    await api(`/api/control/${S.run}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    $("ctlMsg").textContent = `${act} sent at ${new Date().toLocaleTimeString()}`;
-  } catch (e) { toast("Control failed: " + e.message, 6000); }
-  finally { b.disabled = false; }
+  if (act === "stop" && !confirm("Stop the experiment? The engine finishes its current probing round, writes the report and exits.")) return;
+  b.disabled = true;
+  try { await send(S.run, body); $("ctlMsg").textContent = `${SAID[act]} at ${new Date().toLocaleTimeString()}.`; }
+  catch (e) { toast(`That did not work: ${e.message}`, 7000); } finally { b.disabled = false; }
 }));
 
-// --------------------------------------------------------------- data --
-async function loadRuns() {
-  S.runs = (await api("/api/runs")).filter((r) => r.scenario !== "live");   // live runs: /live
-  const sel = $("runSel"), cur = sel.value;
-  sel.innerHTML = "";
-  S.runs.slice().sort((a, b) => (b.live - a.live) || (b.mtime - a.mtime)).forEach((r) =>
-    sel.add(new Option(`${r.name}${r.live ? " (live)" : ""}${r.scenario ? " - " + r.scenario : ""}`, r.name)));
-  if (cur && S.runs.find((r) => r.name === cur)) sel.value = cur;
+// --------------------------------------------------------------- playback --
+function seek(t) { S.T = Math.max(0, Math.min(S.last, t)); }
+let drawn = 0;
+function advance(dt) {
+  seek(S.T + dt * +$("speed").value);
+  const end = S.stopAt ?? S.last; if (S.T >= end) { S.T = end; stop(); }
+  if (performance.now() - drawn > 90 || !S.playing) { drawn = performance.now(); renderAll(); }
 }
-async function openRun(name) {
-  S.run = name; S.selTour = null; S.samples = []; S.flows = []; S.traffic = []; S.netem = {};
-  const d = await api(`/api/run/${name}`);
-  S.live = d.live; S.topo = d.topology; S.timeline = d.timeline || []; S.events = d.events || [];
-  S.tournaments = d.tournaments || []; S.status = d.status;
-  S.replayIdx = (!S.live && S.timeline.length) ? S.timeline.length - 1 : null;
-  if (S.live) S.samples = S.timeline.map((e) => ({ t: e.engine_t, links: e.links }));   // history so far
-  $("replayBar").style.display = !S.live && S.timeline.length ? "" : "none";
-  $("slider").max = Math.max(0, S.timeline.length - 1); $("slider").value = $("slider").max;
-  $("dLink").innerHTML = "";
-  buildGraph(); renderAll();
-}
-async function pollLive() {
-  if (!S.run || !S.live) return;
-  try {
-    const d = await api(`/api/live/${S.run}?since=${S.tournaments.length}`);
-    S.status = d.status || S.status; S.events = d.events || S.events;
-    if (d.tournaments && d.tournaments.length) {
-      const known = new Set(S.tournaments.map((t) => t.id));
-      d.tournaments.forEach((t) => { if (!known.has(t.id)) { S.tournaments.push(t);
-        if (t.swap) toast(`Switched ${t.swap.from} -> ${t.swap.to} (${pathTxt(t.swap.path)})`, 6000); } });
-    }
-    S.flowsOk = d.flows ? d.flows.ok : false;
-    S.flows = d.flows && d.flows.ok ? d.flows.rates : [];
-    S.traffic = d.traffic || []; S.netem = d.netem || {};
-    if (S.status && S.status.links) {
-      const links = {}; S.status.links.forEach((l) => (links[l.link] = { delay_ms: l.delay_ms }));
-      const last = S.samples[S.samples.length - 1];
-      if (!last || last.t !== S.status.t) S.samples.push({ t: S.status.t, links });
-      if (S.samples.length > 900) S.samples.shift();
-    }
-    if (!d.live) { S.live = false; toast("Run finished. Reloading it as a replay."); await loadRuns(); await openRun(S.run); return; }
-    renderAll();
-  } catch (e) { $("graphNote").textContent = "dashboard server unreachable: " + e.message; }
-}
+function stop() { S.playing = false; S.stopAt = null; $("playBtn").textContent = "Play"; }
+$("playBtn").addEventListener("click", () => { if (S.playing) { stop(); return; } if (S.T >= S.last - 0.5) seek(0); S.sel = null; S.playing = true; $("playBtn").textContent = "Pause"; });
+$("swapBtn").addEventListener("click", () => {
+  const t = S.tours.find((x) => x.swap); if (!t) return;
+  const ev = S.meta.congestion_start ? S.meta.congestion_start - S.meta.engine_start : t.t;
+  S.sel = null; seek(Math.min(ev, t.t) - 6); S.stopAt = Math.min(S.last, tourEnd(t) + 14); S.playing = true; $("playBtn").textContent = "Pause";
+});
+$("scrub").addEventListener("input", () => { stop(); S.sel = null; seek(+$("scrub").value); renderAll(); });
+$("trace").addEventListener("pointerdown", (e) => {
+  if (S.live || e.target.closest("g")) return;
+  const at = (m) => { const r = $("trace").getBoundingClientRect(); S.sel = null; seek(X.inv(m.clientX - r.left)); renderAll(); };
+  stop(); at(e); addEventListener("pointermove", at); const off = () => removeEventListener("pointermove", at);
+  addEventListener("pointerup", off, { once: true }); addEventListener("pointercancel", off, { once: true });
+});
+
+// ------------------------------------------------------------------- data --
 function renderAll() {
   if (!S.topo) return;
-  updateHeader(); updateGraph(); updateTables(); updateDelayChart(); renderTournament(); renderHistory(); renderControls();
+  drawState(); drawMap(); drawTrace(); drawTraceText(); drawTables(); drawControls();
+  const sig = JSON.stringify([S.run, S.live, S.sel, doneTours().length, (running() || {}).id, campaign()]);     // redraw only on change: keeps focus and open details
+  if (sig !== renderAll.sig) { renderAll.sig = sig; drawTours(); drawTour(); }
 }
-
-// -------------------------------------------------------------- replay --
-$("slider").addEventListener("input", () => { S.replayIdx = +$("slider").value; renderAll(); updateSliderLbl(); });
-function updateSliderLbl() { const e = S.timeline[S.replayIdx]; $("sliderLbl").textContent = e ? `${fmt(e.engine_t, 0)} s / ${fmt(S.timeline[S.timeline.length - 1].engine_t, 0)} s` : "-"; }
-$("playBtn").addEventListener("click", () => {
-  S.playing = !S.playing; $("playBtn").textContent = S.playing ? "pause" : "play";
-  if (S.playing && S.replayIdx >= S.timeline.length - 1) S.replayIdx = 0;
-});
-setInterval(() => {
-  if (!S.playing || S.replayIdx === null) return;
-  const step = +$("speedSel").value / 2;   // timeline samples are ~2 s apart, tick = 0.5 s
-  S.replayIdx = Math.min(S.timeline.length - 1, S.replayIdx + Math.max(1, Math.round(step / 2)));
-  $("slider").value = S.replayIdx; updateSliderLbl(); renderAll();
-  if (S.replayIdx >= S.timeline.length - 1) { S.playing = false; $("playBtn").textContent = "play"; }
-}, 500);
-
-$("runSel").addEventListener("change", () => openRun($("runSel").value));
-$("showMon").addEventListener("change", () => { placeAll(); updateGraph(); });
-$("resetLayout").addEventListener("click", () => { localStorage.removeItem(layoutKey()); buildGraph(); updateGraph(); });
-
-// ---------------------------------------------------------------- boot --
-(async function boot() {
+async function loadRuns() {
+  S.runs = (await api("/api/runs")).filter((r) => r.scenario !== "live");       // live captures have their own page
+  serverState(true);
+  const sel = $("runSel"), cur = sel.value, sig = JSON.stringify(S.runs.map((r) => [r.name, r.live]));
+  if (sig === loadRuns.sig) return; loadRuns.sig = sig;
+  sel.innerHTML = ""; S.runs.slice().sort((a, b) => b.live - a.live || b.mtime - a.mtime).forEach((r) => sel.add(new Option(r.name + (r.live ? " (live)" : ""), r.name)));
+  if (cur && S.runs.some((r) => r.name === cur)) sel.value = cur;
+}
+async function openRun(name) {
+  const d = await api(`/api/run/${name}`);
+  Object.assign(S, { run: name, sel: null, flows: [], flowsOk: null, traffic: [], netem: {}, live: d.live, topo: d.topology, meta: d.meta || {}, report: d.report, events: d.events || [], tours: d.tournaments || [], status: d.status });
+  stop(); S.samples = (d.timeline || []).filter((e) => has(e.engine_t)).map(sampleOfTimeline); shownPath = null; $("dLink").innerHTML = "";
+  if (!S.topo) { showEmpty(`<b>${esc(name)} has no topology file yet.</b> The testbed writes it when the network is up.`); return; }
+  buildSeries();
+  S.last = Math.max(1, (S.status || {}).t || 0, ...S.samples.slice(-1).map((s) => s.t)); 
+  // open a recording shortly after its last move, where before and after are both in view
+  const moved = S.tours.filter((t) => t.swap).pop(); S.T = moved && !S.live ? Math.min(S.last, tourEnd(moved) + 14) : S.last;
+  $("empty").hidden = true; $("content").hidden = false; $("playCtl").hidden = $("scrub").hidden = S.live || !S.samples.length; $("swapBtn").hidden = !S.tours.some((t) => t.swap);
+  layout(); drawKey(); renderAll.sig = ""; renderAll(); drawCompare();
+}
+function showEmpty(html) { $("empty").innerHTML = html; $("empty").hidden = false; $("content").hidden = true; $("mode").textContent = ""; }
+async function poll() {
+  if (!S.live) return;
   try {
-    S.cfg = await api("/api/config");
-    await loadRuns();
-    if (!S.runs.length) { $("graphNote").textContent = "no runs in results/ yet"; return; }
-    const want = new URLSearchParams(location.search).get("run");   // ?run=<name>
-    if (want && S.runs.find((r) => r.name === want)) $("runSel").value = want;
-    await openRun($("runSel").value);
-    updateSliderLbl();
-  } catch (e) { toast("Cannot reach the dashboard server: " + e.message, 10000); }
-  setInterval(pollLive, 1000);
-  setInterval(async () => {         // pick up a newly started live run
-    const before = S.runs.map((r) => r.name + r.live).join();
-    try { await loadRuns(); } catch (e) { return; }
-    const live = S.runs.find((r) => r.live);
-    if (live && !S.live && S.runs.map((r) => r.name + r.live).join() !== before) {
-      $("runSel").value = live.name; toast(`Live run ${live.name} started`); openRun(live.name);
-    }
+    const d = await api(`/api/live/${S.run}?since=${S.tours.length}`); serverState(true);
+    S.status = d.status || S.status; S.events = d.events || S.events;
+    const known = new Set(S.tours.map((t) => t.id));
+    (d.tournaments || []).filter((t) => !known.has(t.id)).forEach((t) => { S.tours.push(t); S.sel = t.id; if (t.swap) toast(`Traffic moved to ${route(t.swap.path)}.`, 7000); });
+    S.flowsOk = d.flows ? d.flows.ok : null; S.flows = d.flows && d.flows.ok ? d.flows.rates : []; S.traffic = d.traffic || []; S.netem = d.netem || {};
+    if (S.status && S.status.links) { const x = sampleOf(S.status), l = S.samples[S.samples.length - 1]; if (!l || x.t > l.t) S.samples.push(x); if (S.samples.length > 2000) S.samples.shift(); S.last = Math.max(S.last, x.t); S.T = S.last; }
+    if (!d.live) { await loadRuns(); await openRun(S.run); toast("The run has ended. This is now its recording."); return; }
+    renderAll();
+  } catch (e) { serverState(!(e instanceof ServerDown)); if (!(e instanceof ServerDown)) toast(e.message); }
+}
+async function start() {
+  S.cfg = await api("/api/config"); await loadRuns();
+  if (!S.runs.length) { showEmpty(`<b>No runs yet.</b> Double-click <b>start.bat</b> and choose 3 for the congestion demo. It takes about 6 minutes and appears here as soon as the network is up.`); return; }
+  const want = new URLSearchParams(location.search).get("run");
+  if (!S.run && want && S.runs.some((r) => r.name === want)) $("runSel").value = want;
+  await openRun($("runSel").value);
+}
+$("runSel").addEventListener("change", () => openRun($("runSel").value).catch((e) => serverState(!(e instanceof ServerDown))));
+let resizeT; addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (S.topo) { layout(); renderAll(); } }, 80); });
+(async () => {
+  const attempt = async () => { try { await start(); return true; } catch (e) { if (e instanceof ServerDown) serverState(false); else { serverState(true); showEmpty(`<b>This run could not be opened.</b> ${esc(e.message)}`); } return false; } };
+  await attempt();
+  setInterval(poll, 1000);
+  setInterval(async () => {
+    if (!S.topo) { attempt(); return; }
+    try { const was = S.runs.filter((r) => r.live).map((r) => r.name); await loadRuns();
+      const fresh = S.runs.find((r) => r.live && !was.includes(r.name)); if (fresh && !S.live) { $("runSel").value = fresh.name; await openRun(fresh.name); toast(`${fresh.name} has started.`); }
+    } catch (e) { serverState(!(e instanceof ServerDown)); }
   }, 5000);
-  requestAnimationFrame(animate);
+  requestAnimationFrame(frame);
 })();
 </script>
 </body>
