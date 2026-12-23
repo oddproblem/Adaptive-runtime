@@ -1,0 +1,96 @@
+/* Shared by index.html (testbed) and live.html (this computer).
+   Colour roles: route = the path in use, test = a path being tested,
+   fault = lost packets. Nothing else on the page uses those three colours. */
+@font-face {
+  font-family: Overpass; src: url(/assets/overpass.woff2) format("woff2");
+  font-weight: 100 900; font-display: swap;
+}
+:root {
+  color-scheme: light dark;
+  --ground: #dfe6e2; --sheet: #f6f8f6; --well: #ebf0ed; --ink: #17231e; --quiet: #4b5a53;
+  --rule: #c3cec8; --track: #7b8a83;
+  --route: #0f4fb5; --route-pale: #c6d8f3; --test: #9a4b00; --fault: #b81d1a; --on-route: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #1c2724; --sheet: #26332f; --well: #30403b; --ink: #ebf1ee; --quiet: #b0beb7;
+    --rule: #43544d; --track: #80928a;
+    --route: #8dbcff; --route-pale: #35527c; --test: #f2aa5c; --fault: #ff9088; --on-route: #10203a;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--ground); color: var(--ink);
+       font: 400 15px/1.5 Overpass, "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+h1, h2, h3, p, dl, dd, ul, ol, figure { margin: 0; padding: 0; }
+h2 { font-size: 18px; line-height: 1.3; font-weight: 700; }
+h3 { font-size: 15px; font-weight: 700; margin: 20px 0 6px; }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--route); outline-offset: 2px; }
+.quiet { color: var(--quiet); }
+.small { font-size: 13.5px; line-height: 1.45; }
+.fault { color: var(--fault); font-weight: 700; }
+.route { color: var(--route); font-weight: 700; }
+.path { font-weight: 700; white-space: nowrap; }
+
+/* page frame */
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 24px; padding: 12px 28px 10px; }
+.top strong { font-size: 16px; font-weight: 800; }
+.top nav { display: flex; gap: 18px; }
+.top nav a { text-decoration: none; padding: 4px 0 2px; border-bottom: 3px solid transparent; }
+.top nav a:hover { border-color: var(--track); }
+.top nav a[aria-current] { border-color: var(--ink); font-weight: 700; }
+.top .source { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.page { padding: 0 28px 40px; max-width: 1760px; margin: 0 auto; }
+.sheet { background: var(--sheet); padding: 20px 24px; min-width: 0; }
+.notice { background: var(--sheet); border-left: 6px solid var(--fault); padding: 12px 18px; margin: 0 0 14px; }
+.notice.plain { border-color: var(--track); }
+
+/* controls */
+button, select, input { font: inherit; color: inherit; background: var(--sheet); border: 1px solid var(--track);
+  border-radius: 3px; padding: 5px 11px 3px; min-height: 34px; }
+button { cursor: pointer; }
+button:hover { border-color: var(--ink); }
+button.main { background: var(--route); border-color: var(--route); color: var(--on-route); font-weight: 700; }
+button.stop { border-color: var(--fault); color: var(--fault); }
+button:disabled { opacity: .55; cursor: default; }
+input[type=number] { width: 72px; }
+input[type=range] { accent-color: var(--route); padding: 0; border: 0; background: none; min-height: 28px; }
+input[type=checkbox] { min-height: 0; accent-color: var(--route); vertical-align: -1px; }
+
+/* tables */
+.wide { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 6px 14px 4px 0; border-bottom: 1px solid var(--rule); vertical-align: baseline; white-space: nowrap; }
+th { font-weight: 400; color: var(--quiet); font-size: 13.5px; vertical-align: bottom; }
+td.n, th.n { text-align: right; }
+.versus th { min-width: 4.5em; }
+th:last-child, td:last-child { padding-right: 0; }
+td.wrap { white-space: normal; min-width: 12em; }
+
+/* tournament list */
+.tours { list-style: none; }
+.tours button { display: grid; grid-template-columns: 4.6em 1fr; gap: 0 10px; width: 100%; text-align: left;
+  background: none; border: 0; border-top: 1px solid var(--rule); border-radius: 0; padding: 9px 10px 7px; }
+.tours button:hover { background: var(--well); }
+.tours button[aria-pressed=true] { background: var(--well); box-shadow: inset 5px 0 0 var(--ink); }
+.tours .moved b { color: var(--route); }
+
+/* what a decision needed */
+.gates { margin: 12px 0 0; }
+.gates > div { display: grid; grid-template-columns: 1fr auto; gap: 0 16px; padding: 9px 0 7px; border-top: 1px solid var(--rule); }
+.gates dt { font-weight: 700; }
+.gates dd { grid-column: 1; }
+.gates .verdict { grid-column: 2; grid-row: 1; font-weight: 700; }
+.versus td, .versus th { white-space: normal; }
+figure { margin-top: 14px; }
+details { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 10px; }
+summary { cursor: pointer; font-weight: 700; width: fit-content; }
+svg text { font-family: inherit; fill: var(--ink); }
+svg .q { fill: var(--quiet); }
+.toast { position: fixed; right: 20px; bottom: 20px; max-width: min(440px, calc(100vw - 40px)); background: var(--ink);
+  color: var(--sheet); padding: 11px 16px 9px; z-index: 9; }
+@media (max-width: 640px) {
+  .top { padding: 12px 16px 8px; } .top .source { margin-left: 0; }
+  .page { padding: 0 0 32px; } .sheet { padding: 18px 16px; } .notice { margin-inline: 0; }
+}

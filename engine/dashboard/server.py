@@ -6,7 +6,9 @@ Serves dashboard/index.html and a small JSON API. Everything shown comes from
 files the engine and runner write (status.json, tournaments.jsonl, ...) and
 from the testbed controller's real OpenFlow counters; nothing is generated.
 
-  GET  /                          the dashboard page
+  GET  /                          the testbed page
+  GET  /live                      the page for this computer's own traffic
+  GET  /assets/<file>             shared stylesheet, script and font (fixed list)
   GET  /api/config                engine config (thresholds, weights)
   GET  /api/runs                  runs in results/, with live/finished state
   GET  /api/run/<name>            static data: meta, topology, report, timeline, events
@@ -38,6 +40,8 @@ RESULTS = os.path.join(os.path.dirname(ENGINE), "results")
 CONFIG = os.path.join(ENGINE, "config", "engine_v3.json")
 LIVE_CONFIG = os.path.join(ENGINE, "config", "live.json")
 TESTBED = "http://127.0.0.1:8080"
+ASSETS = {"common.css": "text/css; charset=utf-8", "common.js": "text/javascript; charset=utf-8",
+          "overpass.woff2": "font/woff2"}
 NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 COOKIE_CLASS = {0x10: "monitor", 0x20: "user", 0x30: "user", 0x31: "user"}
@@ -294,6 +298,10 @@ class Handler(BaseHTTPRequestHandler):
             if p in ("/live", "/live.html"):
                 with open(os.path.join(HERE, "live.html"), "rb") as f:
                     return self._send(200, f.read(), "text/html; charset=utf-8")
+            if p.startswith("/assets/") and p[len("/assets/"):] in ASSETS:
+                name = p[len("/assets/"):]
+                with open(os.path.join(HERE, "assets", name), "rb") as f:
+                    return self._send(200, f.read(), ASSETS[name])
             if p == "/api/config":
                 live_cfg = parse_qs(u.query).get("mode", [""])[0] == "live"
                 return self._send(200, read_json(LIVE_CONFIG if live_cfg else CONFIG, {}))
