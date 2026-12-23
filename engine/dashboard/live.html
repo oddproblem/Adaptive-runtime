@@ -2,646 +2,278 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Adaptive Routing Engine - live network</title>
+<title>This computer: Adaptive Routing Engine</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/assets/common.css">
 <style>
-  :root {
-    --bg: #0f1419; --panel: #171e26; --panel2: #1e2731; --line: #2b3642; --text: #d8dee6;
-    --muted: #8a96a3; --user: #3d8bff; --probe: #ff9a1f; --good: #2ecc71; --warn: #f1c40f; --bad: #e74c3c;
-    --dij: #5aa0ff; --cand: #ff9a1f; --real: #2ecc71;
+  .state { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); gap: 12px 36px; padding: 14px 0 22px; align-items: start; }
+  .state h1 { font-size: 15px; font-weight: 400; line-height: 1.5; }
+  .state h1 b { display: block; font-size: clamp(34px, 3.2vw, 50px); font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
+  .state h2 { font-size: 15px; font-weight: 400; color: var(--quiet); line-height: 1.5; }
+  .state p b { font-size: 18px; line-height: 1.35; display: block; }
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 460px); gap: 14px; align-items: start; }
+  .stack { display: grid; gap: 14px; min-width: 0; }
+  #map { display: block; margin: 10px 0; min-width: 760px; width: 100%; }
+  #map .pick { cursor: pointer; }
+  .key { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+  .key svg { vertical-align: -4px; margin-right: 7px; }
+  .long { max-height: 380px; overflow: auto; }
+  #dests button { background: none; border: 0; padding: 0; min-height: 0; text-align: left; font-weight: 700; text-decoration: underline; text-decoration-color: var(--track); }
+  #dests tr[aria-selected=true] td { background: var(--well); }
+  #dests td:first-child, #dests th:first-child { padding-left: 8px; }
+  .hops { overflow-wrap: anywhere; white-space: normal; }
+  @media (max-width: 1180px) {
+    .board { grid-template-columns: minmax(0, 1fr); } .stack { display: contents; } .late { order: 2; } .side { order: 1; }
+    .state { grid-template-columns: repeat(3, minmax(0, 1fr)); } .state h1 { grid-column: 1 / -1; }
   }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, Segoe UI, sans-serif; }
-  header { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 8px 14px;
-           background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
-  header h1 { font-size: 15px; margin: 0 10px 0 0; font-weight: 600; }
-  .kv { display: flex; flex-direction: column; min-width: 64px; }
-  .kv b { font-size: 14px; font-weight: 600; }
-  .kv span { color: var(--muted); font-size: 11px; }
-  .badge { padding: 2px 8px; border-radius: 10px; font-weight: 600; font-size: 12px; }
-  .b-live { background: #1d4d2e; color: #7dffb0; } .b-tour { background: #5a4310; color: #ffd27a; }
-  .b-fin { background: #333; color: #bbb; } .b-warm { background: #2a3a5a; color: #a8c8ff; }
-  select, input, button { background: var(--panel2); color: var(--text); border: 1px solid var(--line);
-           border-radius: 5px; padding: 4px 7px; font: inherit; }
-  button { cursor: pointer; } button:hover { border-color: #4a5a6a; }
-  button.primary { background: #1f4f8a; border-color: #2a66b0; }
-  button.danger { background: #6a2020; border-color: #8a2a2a; }
-  button:disabled { opacity: .5; cursor: default; }
-  main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(380px, 1fr); gap: 12px; padding: 12px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
-  .card h2 { font-size: 13px; margin: 0 0 8px; color: #aeb9c5; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
-  .card h2 .sub { text-transform: none; font-weight: 400; color: var(--muted); letter-spacing: 0; }
-  .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-  #graph { width: 100%; background: #0b1015; border-radius: 6px; display: block; }
-  .legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 12px; margin-top: 6px; }
-  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 4px; vertical-align: -1px; }
-  .legend s { display: inline-block; width: 18px; height: 0; border-top: 3px solid; margin-right: 4px; vertical-align: 3px; text-decoration: none; }
-  table { border-collapse: collapse; width: 100%; font-size: 12px; }
-  th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  th { color: var(--muted); font-weight: 500; }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  tr.sel td { background: #22303e; } tr.click { cursor: pointer; } tr.click:hover td { background: #1c2833; }
-  .scroll { overflow-x: auto; } .vscroll { max-height: 340px; overflow-y: auto; }
-  .muted { color: var(--muted); }
-  .hist { max-height: 320px; overflow-y: auto; }
-  .hitem { padding: 6px 8px; border-left: 3px solid #555; margin-bottom: 6px; background: var(--panel2); border-radius: 4px; cursor: pointer; }
-  .hitem.swap { border-left-color: var(--good); } .hitem.sel { outline: 1px solid #5a7a9a; }
-  .hitem .why { color: var(--muted); font-size: 12px; margin-top: 2px; white-space: normal; }
-  .explain { background: var(--panel2); border-radius: 6px; padding: 8px 10px; margin: 8px 0; white-space: normal; }
-  .explain p { margin: 3px 0; }
-  .bar { height: 14px; background: #263240; border-radius: 3px; position: relative; overflow: hidden; }
-  .bar div { position: absolute; top: 0; height: 100%; }
-  .pathchip { font-family: ui-monospace, Consolas, monospace; font-size: 11px; background: #24303c; padding: 1px 5px; border-radius: 4px; white-space: normal; word-break: break-all; }
-  .tag { font-size: 10px; padding: 0 5px; border-radius: 6px; background: #3a2f12; color: #ffd27a; margin-left: 4px; }
-  .tag.real { background: #183a26; color: #7dffb0; }
-  .big { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-  .big .tile { background: var(--panel2); border-radius: 6px; padding: 8px 10px; }
-  .big .tile b { display: block; font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
-  .big .tile span { color: var(--muted); font-size: 12px; }
-  .pos { color: #7dffb0; } .neg { color: #ff9a9a; }
-  #toast { position: fixed; right: 16px; bottom: 16px; background: #2a3440; padding: 8px 12px; border-radius: 6px;
-           border: 1px solid var(--line); display: none; max-width: 460px; z-index: 9; }
-  .warnbox { background: #3a2a12; border: 1px solid #6a4a1a; padding: 8px 10px; border-radius: 6px; margin-bottom: 8px; }
-  a { color: #8ab8ff; }
-  @media (max-width: 1150px) { main { grid-template-columns: 1fr; } .big { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 640px) { .state { grid-template-columns: 1fr; padding: 10px 16px 18px; gap: 14px; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>Adaptive Routing Engine <span class="muted" style="font-weight:400">live network</span></h1>
-  <label class="muted">run <select id="runSel"></select></label>
-  <span id="modeBadge" class="badge b-fin">-</span>
-  <div class="kv"><b id="hT">-</b><span>engine time</span></div>
-  <div class="kv"><b id="hWifi">-</b><span id="hWifiSub">Wi-Fi</span></div>
-  <div class="kv"><b id="hCap">-</b><span>captured in / out Mb/s</span></div>
-  <div class="kv"><b id="hPps">-</b><span>packets/s (tshark)</span></div>
-  <div class="kv"><b id="hSweeps">-</b><span>probe sweeps / probes sent</span></div>
-  <div class="kv"><b id="hGraph">-</b><span>nodes / links found</span></div>
-  <div class="kv"><b id="hTours">-</b><span>tournaments / would-switch</span></div>
-  <a href="/" class="muted" style="margin-left:auto">Mininet dashboard</a>
+<header class="top">
+  <strong>Adaptive Routing Engine</strong>
+  <nav aria-label="Views"><a href="/">Testbed</a><a href="/live" aria-current="page">This computer</a></nav>
+  <div class="source"><span id="mode"></span><label id="runBox">Run <select id="runSel"></select></label></div>
 </header>
 
-<main>
-  <div class="col">
-    <div class="card">
-      <h2>Improvement over Dijkstra <span class="sub" id="impNote"></span></h2>
-      <div id="impWarn"></div>
-      <div class="big">
-        <div class="tile"><b id="iLat">-</b><span>predicted lower latency (RTT)</span></div>
-        <div class="tile"><b id="iG">-</b><span id="iGsub">predicted Goodness change</span></div>
-        <div class="tile"><b id="iJ">-</b><span id="iJsub">predicted path cost J(P) change</span></div>
-        <div class="tile"><b id="iVer">-</b><span id="iVerSub">ANOVA-verified lower latency</span></div>
+<main class="page">
+  <div id="serverDown" class="notice" role="alert" hidden></div>
+  <div id="empty" class="notice plain" hidden></div>
+  <div id="content" hidden>
+    <div id="warn" class="notice plain" role="status" hidden></div>
+    <section class="state">
+      <h1>Compared with shortest-path routing, this engine would be<b id="answer"></b><span class="small quiet">Your traffic is not rerouted. This page only measures and compares.</span></h1>
+      <div><h2>Has that been tested?</h2><p id="tested"></p></div>
+      <div><h2>What does it cover?</h2><p id="cover"></p></div>
+      <div><h2>What is it reading?</h2><p id="reading"></p></div>
+    </section>
+
+    <div class="board">
+      <div class="stack">
+        <section class="sheet">
+          <h2>Routes found from your traffic</h2><p class="small quiet" id="mapNote"></p>
+          <div class="wide"><svg id="map" role="img" aria-labelledby="mapDesc"><title id="mapDesc"></title></svg></div>
+          <div class="key small quiet" id="key"></div>
+        </section>
+        <section class="sheet"><h2>Destinations being compared</h2><p class="small quiet">Choose one to trace it on the map.</p><div class="wide"><table id="dests"></table></div></section>
+        <section class="sheet"><h2 id="selTitle"></h2><div id="sel"></div></section>
+        <section class="sheet late"><h2>Round trip saved over time</h2><p class="small quiet">Line: predicted at every sweep, weighted by your traffic. Squares: tested in a tournament.</p><svg id="gain" style="display:block;width:100%" role="img" aria-label="Predicted and tested round-trip time saved over the run"></svg><div id="gainTable" class="wide"></div></section>
+        <section class="sheet late"><h2>All your traffic, last 60 s</h2><p class="small quiet" id="remNote"></p><div class="wide long"><table id="remotes"></table></div></section>
+        <section class="sheet late"><h2>Links</h2><p class="small quiet">Added round trip is what each link adds on top of the hops before it. Capacity past your router is the figure you gave at start, not a measurement.</p><div class="wide long"><table id="links"></table></div></section>
       </div>
-      <p class="muted" style="margin:8px 0 0">Your traffic is not rerouted. "Predicted" compares the engine's best path
-        (lowest J(P) among A*, ACO, GA) with Dijkstra's path on the measured graph, weighted by how many bytes you
-        exchanged with each destination in the last 60 s. "Verified" comes from interleaved probe campaigns and
-        repeated-measures ANOVA; paths that no real route follows are measured by composing real probes along the
-        real routes that cover them.</p>
-    </div>
-
-    <div class="card">
-      <h2>Network discovered from your traffic <span class="sub" id="graphNote"></span></h2>
-      <svg id="graph" viewBox="0 0 1000 480" style="height:480px"></svg>
-      <div class="legend">
-        <span><i style="background:#c9a0ff"></i>this PC</span>
-        <span><i style="background:#ffd27a"></i>home router (gateway)</span>
-        <span><i style="background:#8c96a0"></i>router (answered a TTL probe)</span>
-        <span><i style="background:#3d8bff"></i>destination you talk to</span>
-        <span><s style="border-color:var(--real)"></s>real route of the selected destination</span>
-        <span><s style="border-color:var(--dij);border-top-style:dashed"></s>Dijkstra</span>
-        <span><s style="border-color:var(--cand);border-top-style:dashed"></s>engine's best path</span>
-        <span>moving dots = your traffic per destination (rate ~ log Mb/s)</span>
+      <div class="stack">
+        <section class="sheet side" id="controls" hidden><h2 style="margin-bottom:10px">Controls</h2>
+          <button class="main" id="btnTour">Test the selected destination now</button> <button class="stop" id="btnStop">Stop the live run</button><p class="small" id="ctlMsg" role="status"></p></section>
+        <section class="sheet side"><h2 style="margin-bottom:10px">Tournaments</h2><div id="tours"></div></section>
+        <section class="sheet side" id="tour"></section>
       </div>
-    </div>
-
-    <div class="card scroll">
-      <h2>Destinations the engine is analysing <span class="sub">(click a row)</span></h2>
-      <table id="destTbl"></table>
-    </div>
-
-    <div class="card scroll" id="selCard">
-      <h2 id="selTitle">Selected destination</h2>
-      <div id="selBox" class="muted">Select a destination.</div>
-    </div>
-
-    <div class="card">
-      <h2>Improvement over time <span class="sub">(predicted every sweep; dots = verified tournaments)</span></h2>
-      <svg id="impChart" viewBox="0 0 1000 200" style="width:100%;height:200px"></svg>
-    </div>
-
-    <div class="card scroll">
-      <h2>All your traffic (tshark, last 60 s) <span class="sub" id="remNote"></span></h2>
-      <div class="vscroll"><table id="remTbl"></table></div>
-    </div>
-
-    <div class="card scroll">
-      <h2>Links measured by the engine <span class="sub">(contribution = RTT the link adds; delay = one-way)</span></h2>
-      <div class="vscroll"><table id="linkTbl"></table></div>
-    </div>
-  </div>
-
-  <div class="col">
-    <div class="card" id="controlCard" style="display:none">
-      <h2>Controls</h2>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-        <button class="primary" id="btnTour">run a tournament on the selected destination</button>
-        <button class="danger" id="btnStop">stop live run</button>
-        <span class="muted" id="ctlMsg"></span>
-      </div>
-    </div>
-    <div class="card">
-      <h2 id="tourTitle">Tournament</h2>
-      <div id="tourBox" class="muted">No tournament yet.</div>
-    </div>
-    <div class="card">
-      <h2>Decision history (what the engine would do and why)</h2>
-      <div id="histBox" class="hist muted">Nothing yet.</div>
     </div>
   </div>
 </main>
-<div id="toast"></div>
+<div id="toast" class="toast" role="status" hidden></div>
 
+<script src="/assets/common.js"></script>
 <script>
 "use strict";
-const S = { runs: [], run: null, live: false, cfg: {}, status: null, tournaments: [], timeline: [],
-            sel: null, selTour: null, layoutKey: "", pos: {}, dots: [], lastT: 0 };
-const $ = (id) => document.getElementById(id);
-const NS = "http://www.w3.org/2000/svg";
-const fmt = (v, d = 1) => (v === null || v === undefined || Number.isNaN(v)) ? "-" : (typeof v === "number" ? v.toFixed(d) : String(v));
-const fmtP = (p) => p === null || p === undefined ? "-" : (p < 1e-4 ? p.toExponential(1) : p.toFixed(4));
-const sgn = (v, d = 1, suf = "") => (v === null || v === undefined || Number.isNaN(v)) ? "-" : (v > 0 ? "+" : "") + v.toFixed(d) + suf;
-const cls = (v) => v > 0.05 ? "pos" : v < -0.05 ? "neg" : "";
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const KIND_COL = { pc: "#c9a0ff", gateway: "#ffd27a", router: "#8c96a0", destination: "#3d8bff" };
+const S = { runs: [], run: null, live: false, cfg: {}, status: null, meta: {}, tours: [], timeline: [], sel: null, selTour: null, pos: {} };
+const analysis = () => (S.status && S.status.analysis) || {};
+const dests = () => (analysis().destinations || []).slice().sort((a, b) => (b.bytes60 || 0) - (a.bytes60 || 0));
+const destOf = (ip) => dests().find((d) => d.ip === ip);
+const nameOf = (ip) => { if (ip === "pc") return "this PC"; const d = destOf(ip), n = (d && (d.name || d.rdns)) || ((S.status.nodes || []).find((x) => x.id === ip) || {}).rdns; return n || ip; };
+function shortName(ip) { const n = nameOf(ip); if (n !== ip && n.split(".").length > 3) return n.split(".").slice(-3).join("."); return n.length > 26 ? n.slice(0, 12) + "…" + n.slice(-10) : n; }
+const hopsText = (p) => p && p.length ? p.map((x) => x === "pc" ? "this PC" : esc(x)).join(" › ") : "–";
+const faster = (v) => !has(v) ? "–" : Math.abs(v) < 0.05 ? "no difference" : v > 0 ? `${fmt(v)}% faster` : `${fmt(-v)}% slower`;
+const destName = (t) => { const d = t.destination || {}; return esc(d.name || d.ip || "unknown") + (d.app ? ` (${esc(d.app)})` : ""); };
 
-function toast(msg, ms = 4000) {
-  const t = $("toast"); t.textContent = msg; t.style.display = "block";
-  clearTimeout(toast._h); toast._h = setTimeout(() => (t.style.display = "none"), ms);
-}
-let CSRF_TOKEN = null;   // POSTs must carry the per-server token (only same-origin pages can read it)
-async function api(path, opts) {
-  opts = opts || {};
-  const post = (opts.method || "GET") === "POST";
-  if (post) {
-    if (!CSRF_TOKEN) CSRF_TOKEN = (await (await fetch("/api/token")).json()).token;
-    opts.headers = Object.assign({}, opts.headers, { "X-ARE-Token": CSRF_TOKEN });
-  }
-  const r = await fetch(path, opts);
-  const j = await r.json();
-  if (!r.ok) { if (post) CSRF_TOKEN = null; throw new Error(j.error || r.statusText); }
-  return j;
-}
-function A() { return (S.status && S.status.analysis) || {}; }
-function dests() { return A().destinations || []; }
-function destOf(ip) { return dests().find((d) => d.ip === ip); }
-function labelOf(ip) {
-  if (ip === "pc") return "PC";
-  const d = destOf(ip);
-  const n = (d && (d.name || d.rdns)) || ((S.status.nodes || []).find((x) => x.id === ip) || {}).rdns || "";
-  return n;
-}
-function shortName(ip) {
-  if (ip === "pc") return "this PC";
-  const n = labelOf(ip);
-  if (n) { const p = n.split("."); return p.length > 3 ? p.slice(-3).join(".") : n; }
-  return ip.length > 18 ? ip.slice(0, 9) + ".." + ip.slice(-6) : ip;
-}
-const pathTxt = (p) => (p && p.length) ? p.map((x) => x === "pc" ? "PC" : x).join(" > ") : "-";
-
-// ------------------------------------------------------------- header --
-function renderHeader() {
-  const st = S.status || {}, c = st.capture || {}, w = st.wlan || {};
-  $("hT").textContent = st.t !== undefined ? fmt(st.t, 0) + " s" : "-";
-  $("hWifi").textContent = w.ssid ? `${w.ssid}` : (st.iface || "-");
-  $("hWifiSub").textContent = w.rx_mbps ? `Wi-Fi ${fmt(w.rx_mbps, 0)}/${fmt(w.tx_mbps, 0)} Mb/s PHY, signal ${w.signal || "-"}` : "Wi-Fi";
-  $("hCap").textContent = `${fmt(c.in_mbps, 2)} / ${fmt(c.out_mbps, 2)}`;
-  $("hPps").textContent = fmt(c.pps, 0);
-  $("hSweeps").textContent = `${st.sweeps ?? "-"} / ${st.probes_sent ?? "-"}`;
-  $("hGraph").textContent = `${(st.nodes || []).length} / ${(st.links || []).length}`;
-  $("hTours").textContent = `${st.tournaments ?? 0} / ${st.swaps ?? 0}`;
-  const b = $("modeBadge");
-  if (!S.live) { b.className = "badge b-fin"; b.textContent = "FINISHED"; }
-  else if (st.phase === "tournament") { b.className = "badge b-tour"; b.textContent = "LIVE - PROBING"; }
-  else if (st.phase === "warm-up") { b.className = "badge b-warm"; b.textContent = "LIVE - WARM-UP"; }
-  else { b.className = "badge b-live"; b.textContent = "LIVE"; }
-  $("controlCard").style.display = S.live ? "" : "none";
-}
-
-// -------------------------------------------------------- improvement --
-function renderImprovement() {
-  const imp = (A().improvement) || {}, p = imp.predicted || {}, v = imp.verified || {};
-  const st = S.status || {}, c = st.capture || {};
-  const set = (id, val, d, suf) => { const el = $(id); el.textContent = sgn(val, d, suf); el.className = cls(val); };
-  set("iLat", p.latency_pct, 1, "%");
-  set("iG", p.goodness_delta, 2, "");
-  $("iGsub").textContent = "predicted Goodness change (z units)" + (p.goodness_pct !== null && p.goodness_pct !== undefined ? `, ${sgn(p.goodness_pct, 0, "%")}` : "");
-  set("iJ", p.J_delta, 2, "");
-  $("iJsub").textContent = "predicted cost J(P) reduction (z units)" + (p.J_pct !== null && p.J_pct !== undefined ? `, ${sgn(p.J_pct, 0, "%")}` : "");
-  set("iVer", v.latency_pct, 1, "%");
-  $("iVerSub").textContent = `ANOVA-verified lower latency (${v.n || 0} destination${v.n === 1 ? "" : "s"} tested)`;
-  const cov = p.traffic_coverage;
-  $("impNote").textContent = p.n ? `${p.n} destinations` + (p.weighted_by_traffic ? `, covering ${fmt(100 * (cov || 0), 0)}% of your traffic` : ", no user traffic yet (unweighted)") : "";
+function drawState() {
+  const st = S.status, imp = analysis().improvement || {}, p = imp.predicted || {}, v = imp.verified || {}, c = st.capture || {}, w = st.wlan || {};
+  const gain = p.latency_pct;
+  $("answer").textContent = !p.n || !has(gain) ? "not known yet" : Math.abs(gain) < 0.05 ? "no faster" : `${faster(gain)}, predicted`;
+  $("tested").innerHTML = v.n ? `<b>${faster(v.latency_pct)[0].toUpperCase() + faster(v.latency_pct).slice(1)}, measured</b>From tournaments on ${v.n} destination${v.n === 1 ? "" : "s"}.` : `<b>Not yet</b>A tournament runs when a destination has a second path.`;
+  $("cover").innerHTML = p.n ? `<b>${p.n} destination${p.n === 1 ? "" : "s"}</b>${p.weighted_by_traffic ? `${pct(p.traffic_coverage, 0)} of your traffic in the last 60 s.` : "Reference servers only, no traffic of yours yet."}` : "<b>Nothing yet</b>The first probes are still out.";
+  $("reading").innerHTML = `<b>${fmt(c.in_mbps, 2)} Mb/s in, ${fmt(c.out_mbps, 2)} out</b>${fmt(c.pps, 0)} packets a second on ${esc(w.ssid || st.iface || "–")}` + (w.rx_mbps ? `, Wi-Fi link ${fmt(w.rx_mbps, 0)}/${fmt(w.tx_mbps, 0)} Mb/s, signal ${esc(w.signal || "–")}` : "") + `. ${num(st.probes_sent)} probes sent in ${num(st.sweeps)} sweeps.`;
+  $("mode").innerHTML = S.live ? `<b>Live</b>, ${st.phase === "warm-up" ? "warming up" : st.phase === "tournament" ? "running a tournament" : "measuring"}, ${fmt(st.t, 0)} s in` : `<b>Recording</b>, ended at ${fmt(st.t, 0)} s`;
   let warn = "";
-  if (S.live && c.seconds_since_packet === null) warn = "No packets from tshark yet. Is the capture running (admin PowerShell)?";
-  else if (S.live && c.seconds_since_packet > 10) warn = `No packets from tshark for ${fmt(c.seconds_since_packet, 0)} s.`;
-  else if (S.live && st.sweeps < st.warmup_sweeps) warn = `Warm-up: ${st.sweeps}/${st.warmup_sweeps} probe sweeps. Start-up link delays become Dijkstra's static costs.`;
-  else if (p.n && !(p.traffic_coverage > 0)) warn = "Only the reference targets are analysed so far. Use the internet (YouTube, downloads, ...) and the busiest hosts will appear.";
-  $("impWarn").innerHTML = warn ? `<div class="warnbox">${esc(warn)}</div>` : "";
+  if (S.live && !has(c.seconds_since_packet)) warn = "<b>No packets yet.</b> Check that the capture window is open and was started as administrator.";
+  else if (S.live && c.seconds_since_packet > 10) warn = `<b>No packets for ${fmt(c.seconds_since_packet, 0)} s.</b> The capture may have stopped. Look at the PowerShell window that started it.`;
+  else if (S.live && st.sweeps < st.warmup_sweeps) warn = `<b>Warming up, ${st.sweeps} of ${st.warmup_sweeps} sweeps.</b> These first delays become the fixed costs shortest-path routing uses.`;
+  else if (p.n && !(p.traffic_coverage > 0)) warn = "<b>Only the reference servers are being compared.</b> Open a video or start a download and your busiest hosts will appear.";
+  $("warn").innerHTML = warn; $("warn").hidden = !warn; $("controls").hidden = !S.live;
 }
 
-// -------------------------------------------------------------- graph --
+// Columns are hops from this PC, so a route reads left to right. Destinations
+// all sit at the right edge, whatever their distance, to leave room for names.
 function layout() {
-  const st = S.status;
-  const nodes = st.nodes || [], links = st.links || [];
-  const key = nodes.map((n) => n.id).sort().join(",");
-  if (key === S.layoutKey) return;
-  S.layoutKey = key;
-  let maxD = 1;
-  nodes.forEach((n) => { if (n.depth > maxD) maxD = n.depth; });
-  const depth = {};
-  nodes.forEach((n) => (depth[n.id] = n.depth >= 0 ? n.depth : maxD + 1));
-  maxD = Math.max(...Object.values(depth), 1);
-  const cols = {};
-  nodes.forEach((n) => (cols[depth[n.id]] = cols[depth[n.id]] || []).push(n.id));
-  const maxCount = Math.max(...Object.values(cols).map((c) => c.length), 1);
-  const H = Math.max(420, maxCount * 30 + 60), W = 1000;
-  $("graph").setAttribute("viewBox", `0 0 ${W} ${H}`);
-  $("graph").style.height = Math.min(900, H) + "px";
-  const preds = {};
-  links.forEach((l) => (preds[l.b] = preds[l.b] || []).push(l.a));
-  const P = {};
-  const ds = Object.keys(cols).map(Number).sort((a, b) => a - b);
-  ds.forEach((d) => {
-    const c = cols[d];
-    // barycentre of predecessors keeps routes straight
-    c.sort((a, b) => {
-      const ya = (preds[a] || []).map((p) => (P[p] || { y: H / 2 }).y), yb = (preds[b] || []).map((p) => (P[p] || { y: H / 2 }).y);
-      const ma = ya.length ? ya.reduce((s, x) => s + x, 0) / ya.length : H / 2, mb = yb.length ? yb.reduce((s, x) => s + x, 0) / yb.length : H / 2;
-      return ma - mb;
-    });
-    c.forEach((id, i) => (P[id] = { x: 50 + (d / maxD) * (W - 170), y: (H / (c.length + 1)) * (i + 1) }));
+  const nodes = S.status.nodes || [], links = S.status.links || [], W = Math.max(760, $("map").parentElement.clientWidth);
+  let deep = 1; const depth = {}, cols = {}, before = {};
+  deep = Math.max(1, ...nodes.filter((n) => n.kind !== "destination").map((n) => n.depth));
+  nodes.forEach((n) => { depth[n.id] = n.kind === "destination" || n.depth < 0 ? deep + 1 : n.depth; (cols[depth[n.id]] = cols[depth[n.id]] || []).push(n.id); });
+  deep = Math.max(1, ...Object.values(depth)); links.forEach((l) => (before[l.b] = before[l.b] || []).push(l.a));
+  const H = Math.max(280, Math.max(1, ...Object.values(cols).map((c) => c.length)) * 38 + 40), P = {};
+  Object.keys(cols).map(Number).sort((a, b) => a - b).forEach((d) => {
+    const mean = (id) => { const y = (before[id] || []).filter((q) => P[q]).map((q) => P[q].y); return y.length ? y.reduce((s, v) => s + v, 0) / y.length : H / 2; };
+    cols[d].sort((a, b) => mean(a) - mean(b)).forEach((id, i) => (P[id] = { x: 40 + d / deep * (W - 230), y: H / (cols[d].length + 1) * (i + 1) }));
   });
-  S.pos = P;
+  S.pos = P; return { W, H };
 }
-
-function renderGraph() {
-  const st = S.status; if (!st || !st.nodes) return;
-  layout();
-  const svg = $("graph"); svg.innerHTML = "";
-  const P = S.pos;
-  const mk = (tag, a, txt, parent = svg) => { const e = document.createElementNS(NS, tag); Object.entries(a).forEach(([k, v]) => e.setAttribute(k, v));
-    if (txt !== undefined) e.textContent = txt; parent.appendChild(e); return e; };
-  const defs = mk("defs", {});
-  const mkr = mk("marker", { id: "arr", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 5, markerHeight: 5, orient: "auto" }, undefined, defs);
-  mk("path", { d: "M0,0 L10,5 L0,10 z", fill: "#56657a" }, undefined, mkr);
-  const sel = S.sel ? destOf(S.sel) : null;
-  const pairs = (p) => { const s = new Set(); (p || []).forEach((x, i) => { if (i) s.add(p[i - 1] + ">" + x); }); return s; };
-  const real = pairs(sel && sel.route), dij = pairs(sel && sel.algorithms && sel.algorithms[0].path),
-        cand = pairs(sel && sel.predicted && sel.predicted.candidate_path);
-  const gL = mk("g", {}), gH = mk("g", {}), gD = mk("g", { id: "dots" }), gN = mk("g", {});
+function lineBetween(a, b, step = 0) {
+  const A = S.pos[a], B = S.pos[b], gap = B.x - A.x, k = Math.min(Math.abs(B.y - A.y) / 2, Math.abs(gap) / 2 - 12, 70);
+  const mid = Math.abs(gap) > 200 ? A.x + Math.sign(gap) * (k + 24) : (A.x + B.x) / 2;     // turn early on long runs
+  if (A.x === B.x) return `M${A.x},${A.y + step}L${B.x},${B.y + step}`;
+  return `M${A.x},${A.y + step}L${mid - k},${A.y + step}L${mid + k},${B.y + step}L${B.x},${B.y + step}`;
+}
+function drawMap() {
+  const st = S.status, svg = $("map"), { W, H } = layout(), d = S.sel && destOf(S.sel), w = rules(S.cfg);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.style.height = H + "px"; [...svg.children].slice(1).forEach((e) => e.remove());
+  const pairs = (p) => new Set((p || []).slice(1).map((b, i) => p[i] + ">" + b));
+  const real = pairs(d && d.route), dij = pairs(d && d.algorithms && d.algorithms[0].path), best = pairs(d && d.predicted && d.predicted.candidate_path), on = new Set([...(d && d.route || []), ...[...dij, ...best].flatMap((k) => k.split(">"))]);
+  const g = svgEl("g", {}, svg), top = svgEl("g", {}, svg);
   (st.links || []).forEach((l) => {
-    const a = P[l.a], b = P[l.b]; if (!a || !b) return;
-    const k = l.a + ">" + l.b;
-    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 + (l.span > 1 ? -12 : 0);
-    const d = `M${a.x},${a.y} Q${mx},${my} ${b.x},${b.y}`;
-    const w = 1 + Math.min(4, 2 * Math.log10(1 + (l.traffic_mbps || 0) * 10));
-    const p = mk("path", { d, fill: "none", stroke: l.tail ? "#4a4f58" : "#3a4654", "stroke-width": w, "marker-end": "url(#arr)",
-                           "stroke-dasharray": l.tail ? "3 3" : "" }, undefined, gL);
-    mk("title", {}, `${l.a} -> ${l.b}${l.span > 1 ? ` (${l.span} IP hops, silent routers in between)` : ""}${l.tail ? "\n(last link, destination ignores ping: measured from TCP handshake)" : ""}
-contribution ${fmt(l.contrib_ms, 2)} ms RTT, one-way delay ${fmt(l.delay_ms, 2)} ms (start-up ${fmt(l.base_delay_ms, 2)})
-jitter ${fmt(l.jitter_ms, 2)} ms, loss ${fmt(100 * (l.loss || 0), 1)} %, util ${fmt(100 * (l.util || 0), 1)} % of ${fmt(l.capacity_mbps, 0)} Mb/s
-W_link ${fmt(l.w_link, 3)}, ${l.samples} samples, on routes to ${(l.routes || []).length} destinations`, p);
-    const hl = [[real, "var(--real)", 5, ""], [dij, "var(--dij)", 3, "7 5"], [cand, "var(--cand)", 3, "3 4"]];
-    hl.forEach(([set, col, wd, dash]) => { if (set.has(k)) mk("path", { d, fill: "none", stroke: col, "stroke-width": wd, opacity: 0.85, "stroke-dasharray": dash }, undefined, gH); });
-    l._d = d;
+    if (!S.pos[l.a] || !S.pos[l.b]) return;
+    const k = l.a + ">" + l.b, path = lineBetween(l.a, l.b), wd = 1.5 + Math.min(6, 3 * Math.log10(1 + (l.traffic_mbps || 0) * 10)), lost = l.loss >= 0.001 ? l.loss : 0, line = (a) => svgEl("path", { fill: "none", d: path, "stroke-linejoin": "round", ...a }, e);
+    const e = svgEl("g", {}, g);
+    if (lost) line({ stroke: "var(--fault)", "stroke-width": wd + 1 });
+    line({ stroke: real.has(k) ? "var(--route)" : "var(--track)", "stroke-width": real.has(k) ? wd + 4 : wd, "stroke-dasharray": lost ? `${24 * (1 - lost)} ${24 * lost}` : l.tail ? "2 4" : "" });
+    if (dij.has(k)) svgEl("path", { d: lineBetween(l.a, l.b, -8), fill: "none", stroke: "var(--ink)", "stroke-width": 2 }, e);
+    if (best.has(k)) svgEl("path", { d: lineBetween(l.a, l.b, 8), fill: "none", stroke: "var(--test)", "stroke-width": 3, "stroke-dasharray": "7 4" }, e);
+    svgEl("title", {}, e, `${nameOf(l.a)} to ${nameOf(l.b)}${l.span > 1 ? `, ${l.span} hops with silent routers between` : ""}${l.tail ? "\nLast link: this host ignores ping, so its TCP handshake time is used" : ""}\nAdds ${fmt(l.contrib_ms, 2)} ms round trip, ${fmt(l.delay_ms, 2)} ms one way (${fmt(l.base_delay_ms, 2)} at start)\nJitter ${fmt(l.jitter_ms, 2)} ms, loss ${pct(l.loss)}, load ${pct(l.util)} of ${fmt(l.capacity_mbps, 0)} Mb/s\nModel weight ${fmt(l.w_link, 3)}, ${l.samples} samples, on ${(l.routes || []).length} routes`);
   });
+  const many = (st.nodes || []).length > 25;
   (st.nodes || []).forEach((n) => {
-    const p = P[n.id]; if (!p) return;
-    const g = mk("g", { transform: `translate(${p.x},${p.y})`, style: "cursor:pointer" }, undefined, gN);
-    const d = n.kind === "destination" ? destOf(n.id) : null;
-    const r = n.kind === "pc" ? 13 : n.kind === "gateway" ? 10 : d ? 6 + Math.min(10, 3 * Math.log10(1 + (d.bytes60 || 0) / 1e4)) : 5;
-    if (n.kind === "pc") mk("rect", { x: -22, y: -12, width: 44, height: 24, rx: 6, fill: KIND_COL.pc }, undefined, g);
-    else mk("circle", { r, fill: n.private && n.kind === "router" ? "#5f6872" : KIND_COL[n.kind], stroke: S.sel === n.id ? "#fff" : "none", "stroke-width": 2 }, undefined, g);
-    const lbl = n.kind === "pc" ? "PC" : n.kind === "gateway" ? "router" : shortName(n.id);
-    // big graphs: routers are labelled on hover only (except along the selected destination's paths)
-    const onSel = [...real, ...dij, ...cand].some((k) => k.endsWith(">" + n.id));
-    if (n.kind === "router" && (st.nodes || []).length > 25 && !onSel) { mk("title", {}, `${n.id}${n.rdns ? " (" + n.rdns + ")" : ""}`, g); return; }
-    mk("text", { y: n.kind === "pc" ? 4 : -r - 4, "text-anchor": "middle", "font-size": n.kind === "destination" ? 11 : 9.5,
-                 fill: n.kind === "pc" ? "#1a1030" : "#c5ced8", "font-weight": n.kind === "pc" ? 700 : 400 }, lbl, g);
-    if (d) mk("text", { y: r + 11, "text-anchor": "middle", "font-size": 9.5, fill: "#8ab8ff" }, `${d.app || ""}`, g);
-    mk("title", {}, `${n.id}${n.rdns ? " (" + n.rdns + ")" : ""}\n${n.kind}${n.private ? ", private address (ISP internal)" : ""}, first seen at TTL ${n.depth}` +
-       (d ? `\n${d.name || ""} ${d.app || ""}\n${fmt(d.rate_mbps, 2)} Mb/s, ${fmt((d.bytes60 || 0) / 1e6, 2)} MB in the last 60 s` : ""), g);
-    if (n.kind === "destination") g.addEventListener("click", () => { S.sel = n.id; renderAll(); });
+    const p = S.pos[n.id]; if (!p) return; const hit = on.has(n.id), dest = n.kind === "destination", t = n.id === S.sel;
+    const e = svgEl("g", { transform: `translate(${p.x},${p.y})`, class: dest ? "pick" : "" }, top), col = hit ? "var(--route)" : "var(--track)";
+    if (n.kind === "pc" || n.kind === "gateway") { const wd = n.kind === "pc" ? 34 : 56; svgEl("rect", { x: -wd / 2, y: -14, width: wd, height: 28, rx: n.kind === "pc" ? 14 : 3, fill: hit ? "var(--route)" : "var(--sheet)", stroke: col, "stroke-width": 2 }, e); svgEl("text", { y: 5, "text-anchor": "middle", "font-size": 14, "font-weight": 700, style: `fill:${hit ? "var(--on-route)" : "var(--ink)"}` }, e, n.kind === "pc" ? "PC" : "router"); }
+    else if (dest) svgEl("rect", { x: -7, y: -7, width: 14, height: 14, fill: hit ? "var(--route)" : "var(--sheet)", stroke: hit ? "var(--route)" : "var(--ink)", "stroke-width": 2 }, e);
+    else svgEl("circle", { r: 5.5, fill: "var(--sheet)", stroke: col, "stroke-width": 2 }, e);
+    if (dest) { const q = destOf(n.id), x = svgEl("text", { x: 14, y: 5, "font-size": 13.5, "font-weight": t ? 700 : 400, style: "paint-order:stroke", stroke: "var(--sheet)", "stroke-width": 4 }, e, (q && q.app && !/^anchor/.test(q.app) ? q.app + "  " : "") + shortName(n.id)); if (t) x.style.fill = "var(--route)"; e.addEventListener("click", () => pick(n.id)); }
+    else if (n.kind === "router" && (!many || hit)) svgEl("text", { y: -16, "text-anchor": "middle", "font-size": 12, class: "q", style: "paint-order:stroke", stroke: "var(--sheet)", "stroke-width": 4 }, e, shortName(n.id).length > 17 ? shortName(n.id).slice(0, 15) + "…" : shortName(n.id));
+    svgEl("title", {}, e, `${n.id}${n.rdns ? " (" + n.rdns + ")" : ""}\n${n.kind}${n.private ? ", private address" : ""}, first seen ${n.depth} hops out`);
   });
-  const nd = (st.nodes || []).length, nl = (st.links || []).length;
-  $("graphNote").textContent = `${nd} nodes, ${nl} links from ${st.sweeps || 0} probe sweeps. Columns = hops from your PC (TTL).`;
+  $("mapNote").textContent = `${(st.nodes || []).length} nodes and ${(st.links || []).length} links from ${st.sweeps || 0} probe sweeps. Each column is one hop further from this PC; destinations are listed at the right.`;
+  $("mapDesc").textContent = d ? `Map of routes. The route to ${nameOf(d.ip)} has ${(d.route || []).length - 1} links.` : "Map of routes.";
 }
+$("key").innerHTML = [[`<path d="M0,10H40" stroke="var(--route)" stroke-width="7"/>`, "route your packets take"], [`<path d="M0,10H40" stroke="var(--ink)" stroke-width="2"/>`, "shortest path (Dijkstra)"], [`<path d="M0,10H40" stroke="var(--test)" stroke-width="3" stroke-dasharray="7 4"/>`, "engine's best path"],
+  [`<path d="M0,10H40" stroke="var(--fault)" stroke-width="6"/><path d="M0,10H40" stroke="var(--track)" stroke-width="6" stroke-dasharray="11 4"/>`, "red share = packets lost"], [`<path d="M0,10H40" stroke="var(--track)" stroke-width="3" stroke-dasharray="2 4"/>`, "host ignores ping"]].map(([s, t]) => `<span><svg width="40" height="20" aria-hidden="true">${s}</svg>${t}</span>`).join("") + "<span>thicker = more of your traffic</span>";
+function pick(ip) { S.sel = ip; render(true); }
 
-// moving dots: your measured traffic along each destination's real route
-function animate(ts) {
-  const dt = Math.min(100, ts - (S.lastT || ts)); S.lastT = ts;
-  const g = document.getElementById("dots");
-  if (g && S.status && S.live) {
-    const P = S.pos;
-    dests().forEach((d) => {
-      if (!d.route || d.route.length < 2 || !(d.rate_mbps > 0)) return;
-      const rate = Math.min(12, 2.5 * Math.log10(1 + 100 * d.rate_mbps));       // dots per second
-      d._acc = (d._acc || 0) + rate * dt / 1000;
-      while (d._acc >= 1) { d._acc -= 1; S.dots.push({ route: d.route, seg: 0, f: 0, col: d.ip === S.sel ? "#7dffb0" : "#3d8bff" }); }
-    });
-    if (S.dots.length > 400) S.dots.splice(0, S.dots.length - 400);
-    g.innerHTML = "";
-    S.dots = S.dots.filter((o) => {
-      o.f += dt / 450;
-      while (o.f >= 1) { o.f -= 1; o.seg += 1; }
-      if (o.seg >= o.route.length - 1) return false;
-      const a = P[o.route[o.seg]], b = P[o.route[o.seg + 1]]; if (!a || !b) return false;
-      const c = document.createElementNS(NS, "circle");
-      c.setAttribute("cx", a.x + (b.x - a.x) * o.f); c.setAttribute("cy", a.y + (b.y - a.y) * o.f);
-      c.setAttribute("r", 2.6); c.setAttribute("fill", o.col); g.appendChild(c);
-      return true;
-    });
-  }
-  requestAnimationFrame(animate);
+function drawDests() {
+  const ds = dests(), act = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.ip : null; if (!S.sel && ds.length) S.sel = ds[0].ip;
+  $("dests").innerHTML = `<tr><th>Destination</th><th>App</th><th class="n">Rate</th><th class="n">Share</th><th class="n">Round trip</th><th class="n">Links</th><th class="n">Paths known</th><th class="n">Distinct picks</th><th class="n">Shortest path</th><th>Best algorithm</th><th class="n">Predicted</th><th class="n">Goodness gain</th><th class="n">Cost J saved</th><th class="n">Tested (95% interval)</th></tr>` +
+    (ds.map((d) => { const p = d.predicted || {}, v = d.verified;
+      return `<tr aria-selected="${S.sel === d.ip}"><td><button data-ip="${esc(d.ip)}">${esc(shortName(d.ip))}</button>${d.anchor ? " reference" : ""}<br><span class="small quiet">${esc(d.ip)}${d.status && d.status !== "ok" ? ", " + esc(d.status) : ""}</span></td><td>${esc(d.anchor ? "–" : d.app || "–")}</td><td class="n">${fmt(d.rate_mbps, 2)} Mb/s</td><td class="n">${pct(d.share || 0, 0)}</td>
+      <td class="n">${fmt(d.echo_rtt_ms ?? d.tcp_handshake_rtt_ms)} ms</td><td class="n">${d.route ? d.route.length - 1 : "–"}</td><td class="n">${d.paths_in_graph ?? "–"}</td><td class="n">${d.distinct_paths ?? "–"}</td><td class="n">${fmt(p.rtt_dijkstra_ms)} ms</td><td>${esc(p.candidate || "–")}</td>
+      <td class="n">${faster(p.latency_pct)}</td><td class="n">${signed(p.goodness_delta, 2)}</td><td class="n">${signed(p.J_delta, 2)}</td><td class="n">${!v ? "not yet" : v.note ? "not measurable" : v.same_path ? "same path" : faster(v.latency_pct) + (v.latency_pct_ci ? ` (${fmt(v.latency_pct_ci[0])} to ${fmt(v.latency_pct_ci[1])})` : "")}</td></tr>`; }).join("") || `<tr><td colspan="14" class="quiet">Waiting for traffic and the first probe sweep.</td></tr>`);
+  $("dests").querySelectorAll("button").forEach((b) => { b.addEventListener("click", () => pick(b.dataset.ip)); if (b.dataset.ip === act) b.focus({ preventScroll: true }); });
 }
-
-// --------------------------------------------------------------- tables --
-function renderDests() {
-  const ds = dests();
-  if (!S.sel && ds.length) S.sel = (ds.slice().sort((a, b) => (b.bytes60 || 0) - (a.bytes60 || 0))[0] || {}).ip;
-  const rows = ds.slice().sort((a, b) => (b.bytes60 || 0) - (a.bytes60 || 0)).map((d) => {
-    const p = d.predicted || {}, v = d.verified;
-    const rtt = d.echo_rtt_ms ?? d.tcp_handshake_rtt_ms;
-    const ver = v ? (v.same_path ? "0% (same path)" : `${sgn(v.latency_pct, 1, "%")}` + (v.latency_pct_ci ? ` [${fmt(v.latency_pct_ci[0], 1)}, ${fmt(v.latency_pct_ci[1], 1)}]` : "")) : "-";
-    return `<tr class="click ${S.sel === d.ip ? "sel" : ""}" data-ip="${esc(d.ip)}">
-      <td title="${esc(d.ip)}">${esc(d.name || d.rdns || d.ip)}${d.anchor ? '<span class="tag">reference</span>' : ""}<br><span class="muted">${esc(d.ip)}</span></td>
-      <td>${esc(d.app || "-")}</td><td class="num">${fmt(d.rate_mbps, 2)}</td><td class="num">${fmt(100 * (d.share || 0), 0)}%</td>
-      <td class="num">${fmt(rtt, 1)}</td><td class="num">${d.route ? d.route.length - 1 : "-"}${d.reached === false ? "+" : ""}</td>
-      <td class="num">${d.paths_in_graph ?? "-"}</td><td class="num">${d.distinct_paths ?? "-"}</td>
-      <td class="num">${fmt(p.rtt_dijkstra_ms, 1)}</td><td>${esc(p.candidate || "-")}</td>
-      <td class="num ${cls(p.latency_pct)}">${sgn(p.latency_pct, 1, "%")}</td><td class="num ${cls(p.goodness_delta)}">${sgn(p.goodness_delta, 2)}</td>
-      <td class="num ${cls(p.J_delta)}">${sgn(p.J_delta, 2)}</td><td class="num">${ver}</td>
-      <td class="muted">${d.status === "ok" ? "" : esc(d.status || "")}</td></tr>`;
-  }).join("");
-  $("destTbl").innerHTML = `<tr><th>destination</th><th>app</th><th class="num">Mb/s</th><th class="num">share</th>
-    <th class="num" title="echo RTT, or TCP handshake RTT if the host ignores ping">RTT ms</th><th class="num" title="links on the real route (+ = host ignores ping)">hops</th>
-    <th class="num" title="loop-free paths PC -> destination in the merged graph">paths</th><th class="num" title="distinct paths among Dijkstra, A*, ACO, GA">algo paths</th>
-    <th class="num">Dijkstra RTT</th><th>best algo</th><th class="num">latency</th><th class="num">dGoodness</th><th class="num">dJ</th>
-    <th class="num">verified (95% CI)</th><th></th></tr>` + (rows || `<tr><td colspan="15" class="muted">Waiting for traffic and the first probe sweep...</td></tr>`);
-  $("destTbl").querySelectorAll("tr.click").forEach((tr) => tr.addEventListener("click", () => { S.sel = tr.dataset.ip; renderAll(); }));
-}
-
-function renderSel() {
-  const d = S.sel ? destOf(S.sel) : null;
-  if (!d) { $("selTitle").textContent = "Selected destination"; $("selBox").innerHTML = "Select a destination."; return; }
-  $("selTitle").textContent = `${d.name || d.rdns || d.ip}`;
-  let h = `<p class="muted">${esc(d.ip)}, ${esc(d.app || "")}. ${fmt(d.rate_mbps, 2)} Mb/s now, ${fmt((d.bytes60 || 0) / 1e6, 2)} MB in the last 60 s.
-    ${d.reached ? `Answers ping at TTL ${d.dest_ttl} (RTT ${fmt(d.echo_rtt_ms, 1)} ms).` : `Does not answer ping; the last link uses the TCP handshake RTT (${fmt(d.tcp_handshake_rtt_ms, 1)} ms).`}
-    TTL of its packets says ${d.ttl_hops >= 0 ? d.ttl_hops : "?"} router hops.</p>`;
-  h += `<p>Real route (what your packets do): <span class="pathchip">${pathTxt(d.route)}</span></p>`;
+function drawSel() {
+  const d = S.sel && destOf(S.sel); $("sel").parentElement.hidden = !d; if (!d) return;
+  $("selTitle").textContent = nameOf(d.ip); const p = d.predicted || {}, v = d.verified;
+  let h = `<p class="small quiet">${esc(d.ip)}${d.app ? ", " + esc(d.app) : ""}. ${fmt(d.rate_mbps, 2)} Mb/s now, ${fmt((d.bytes60 || 0) / 1e6, 2)} MB in the last 60 s. ` +
+    (d.reached ? `Answers ping ${d.dest_ttl} hops out in ${fmt(d.echo_rtt_ms)} ms.` : `Ignores ping, so the last link uses its TCP handshake time, ${fmt(d.tcp_handshake_rtt_ms)} ms.`) + (d.ttl_hops >= 0 ? ` Its packets arrive with a TTL that suggests ${d.ttl_hops} routers.` : "") + `</p><p class="hops" style="margin-top:8px"><b>Route your packets take:</b> ${hopsText(d.route)}</p>`;
   if (d.algorithms) {
-    h += `<table><tr><th>algorithm</th><th>path</th><th class="num">J(P)</th><th class="num">pred. RTT</th><th class="num">Goodness</th>
-      <th class="num">hops</th><th class="num">loss %</th><th class="num">bottleneck Mb/s</th><th class="num">ms</th></tr>` +
-      d.algorithms.map((a) => `<tr><td>${esc(a.algorithm)}</td><td><span class="pathchip">${pathTxt(a.path)}</span>${a.hypothetical ? '<span class="tag">hypothetical</span>' : '<span class="tag real">real route</span>'}</td>
-        <td class="num">${fmt(a.J, 3)}</td><td class="num">${fmt(a.rtt_pred_ms, 1)}</td><td class="num">${fmt(a.goodness_pred, 2)}</td><td class="num">${a.hops}</td>
-        <td class="num">${fmt(100 * a.loss, 2)}</td><td class="num">${fmt(a.bottleneck_bw_mbps, 1)}</td><td class="num">${fmt(a.runtime_ms, 2)}</td></tr>`).join("") + `</table>`;
-    const p = d.predicted || {};
-    h += `<p>Engine's best path: <b>${esc(p.candidate)}</b> (lowest J). Compared with Dijkstra: latency ${sgn(p.latency_pct, 1, "%")}
-      (${fmt(p.rtt_dijkstra_ms, 1)} -> ${fmt(p.rtt_candidate_ms, 1)} ms predicted), Goodness ${sgn(p.goodness_delta, 2)}${p.goodness_pct !== null && p.goodness_pct !== undefined ? ` (${sgn(p.goodness_pct, 0, "%")})` : ""},
-      J ${sgn(p.J_delta, 2)} lower${p.J_pct !== null && p.J_pct !== undefined ? ` (${sgn(p.J_pct, 0, "%")})` : ""}.
-      ${d.distinct_paths <= 1 ? "<br><span class='muted'>All four algorithms pick the same path here, so there is nothing to improve on.</span>" : ""}</p>`;
-    h += `<p>Engine's current choice after tournaments: <b>${esc((d.pick || {}).algorithm)}</b> <span class="pathchip">${pathTxt((d.pick || {}).path)}</span>, ${d.tests || 0} tournament(s).</p>`;
-    const v = d.verified;
-    if (v && v.note) h += `<p class="muted">Tournament #${v.tournament}: ${esc(v.note)}.</p>`;
-    else if (v) h += `<p>Verified by ANOVA (tournament #${v.tournament}): ${v.same_path ? "the engine keeps Dijkstra's path: 0%." :
-      `engine ${sgn(v.latency_pct, 1, "%")} lower RTT than Dijkstra (95% CI ${fmt((v.latency_pct_ci || [])[0], 1)} to ${fmt((v.latency_pct_ci || [])[1], 1)} %; ${fmt(v.rtt_dijkstra_ms, 1)} vs ${fmt(v.rtt_engine_ms, 1)} ms), dGoodness ${sgn(v.goodness_delta, 2)}, dJ ${sgn(v.J_delta, 2)}.`}</p>`;
+    h += `<div class="wide" style="margin-top:10px"><table><tr><th>Algorithm</th><th>Path</th><th></th><th class="n">Cost J(P)</th><th class="n">Predicted round trip</th><th class="n">Goodness</th><th class="n">Links</th><th class="n">Loss</th><th class="n">Bottleneck</th><th class="n">Run time</th></tr>` +
+      d.algorithms.map((a) => `<tr><td><b>${esc(a.algorithm)}</b></td><td class="wrap hops small">${hopsText(a.path)}</td><td>${a.hypothetical ? "hypothetical" : "real route"}</td><td class="n">${fmt(a.J, 3)}</td><td class="n">${fmt(a.rtt_pred_ms)} ms</td><td class="n">${fmt(a.goodness_pred, 2)}</td><td class="n">${a.hops}</td><td class="n">${pct(a.loss, 2)}</td><td class="n">${fmt(a.bottleneck_bw_mbps)} Mb/s</td><td class="n">${fmt(a.runtime_ms, 2)} ms</td></tr>`).join("") + `</table></div>`;
+    h += `<p style="margin-top:10px">${d.distinct_paths <= 1 ? "All four algorithms pick the same path here, so there is nothing to improve." : `Best by cost: <b>${esc(p.candidate)}</b>, ${fmt(p.rtt_candidate_ms)} ms predicted against ${fmt(p.rtt_dijkstra_ms)} ms for shortest path (${faster(p.latency_pct)}). Goodness ${signed(p.goodness_delta, 2)}${has(p.goodness_pct) ? ` (${signed(p.goodness_pct, 0, "%")})` : ""}, cost J ${fmt(p.J_delta, 2)} lower${has(p.J_pct) ? ` (${signed(p.J_pct, 0, "%")})` : ""}.`}
+      The engine's choice after ${d.tests || 0} tournament${d.tests === 1 ? "" : "s"}: <b>${esc((d.pick || {}).algorithm || "–")}</b>.</p>`;
+    if (v) h += `<p>${v.note ? `Tournament ${v.tournament}: ${esc(v.note)}.` : v.same_path ? `Tournament ${v.tournament} kept the shortest path, so there is no difference.` : `Tournament ${v.tournament} measured ${fmt(v.rtt_engine_ms)} ms against ${fmt(v.rtt_dijkstra_ms)} ms: ${faster(v.latency_pct)} (95% interval ${fmt((v.latency_pct_ci || [])[0])} to ${fmt((v.latency_pct_ci || [])[1])}%), Goodness ${signed(v.goodness_delta, 2)}, cost J ${fmt(v.J_delta, 2)} lower.`}</p>`;
   }
-  $("selBox").innerHTML = h;
-  $("selBox").classList.remove("muted");
+  $("sel").innerHTML = h;
+}
+function drawGain() {
+  const svg = $("gain"), box = svg.parentElement, W = Math.max(280, box.clientWidth - parseFloat(getComputedStyle(box).paddingLeft) * 2), H = 170, L = 52, R = 10, T = 12, B = 26, tl = S.timeline; svg.innerHTML = "";
+  const imp = analysis().improvement || {}, p = imp.predicted || {}, v = imp.verified || {};
+  $("gainTable").innerHTML = `<table style="max-width:640px;margin-top:10px"><tr><th></th><th class="n">Round trip</th><th class="n">Goodness</th><th class="n">Cost J saved</th></tr><tr><td>Predicted now</td><td class="n">${faster(p.latency_pct)}</td><td class="n">${signed(p.goodness_delta, 2)}${has(p.goodness_pct) ? ` (${signed(p.goodness_pct, 0, "%")})` : ""}</td><td class="n">${signed(p.J_delta, 2)}${has(p.J_pct) ? ` (${signed(p.J_pct, 0, "%")})` : ""}</td></tr><tr><td>Tested, ${v.n || 0} destination${v.n === 1 ? "" : "s"}</td><td class="n">${faster(v.latency_pct)}</td><td class="n">${signed(v.goodness_delta, 2)}</td><td class="n">${signed(v.J_delta, 2)}</td></tr></table>`;
+  const pts = tl.map((e) => ({ t: e.t, v: ((e.improvement || {}).predicted || {}).latency_pct })).filter((q) => has(q.v)), ver = S.tours.filter((t) => t.vs_dijkstra && has(t.vs_dijkstra.latency_pct)).map((t) => ({ t: t.t + (t.duration_s || 0), v: t.vs_dijkstra.latency_pct, id: t.id }));
+  if (!pts.length) { svg.style.height = "0"; return; }
+  const all = pts.concat(ver).map((q) => q.v), hi = niceMax(Math.max(1, ...all)), lo = Math.min(...all) < 0 ? -niceMax(-Math.min(...all)) : 0, t1 = Math.max(...pts.concat(ver).map((q) => q.t), 1), t0 = pts[0].t;
+  const sx = (t) => L + Math.max(0, (t - t0) / (t1 - t0 || 1)) * (W - L - R), sy = (q) => H - B - (q - lo) / (hi - lo) * (H - T - B);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.style.height = H + "px";
+  [...new Set([lo, 0, hi])].forEach((q) => { svgEl("line", { x1: L, x2: W - R, y1: sy(q), y2: sy(q), stroke: q ? "var(--rule)" : "var(--track)" }, svg); svgEl("text", { x: L - 8, y: sy(q) + 5, "font-size": 13, class: "q", "text-anchor": "end" }, svg, `${fmt(q, q % 1 ? 1 : 0)}%`); });
+  for (let i = 0; i <= 4; i++) { const t = t0 + (t1 - t0) * i / 4; svgEl("text", { x: sx(t), y: H - 6, "font-size": 13, class: "q", "text-anchor": i === 4 ? "end" : i ? "middle" : "start" }, svg, `${fmt(t, 0)} s`); }
+  svgEl("polyline", { points: pts.map((q) => `${sx(q.t).toFixed(1)},${sy(q.v).toFixed(1)}`).join(" "), fill: "none", stroke: "var(--test)", "stroke-width": 2 }, svg);
+  ver.forEach((q) => svgEl("title", {}, svgEl("rect", { x: sx(q.t) - 5, y: sy(q.v) - 5, width: 10, height: 10, fill: "var(--ink)" }, svg), `Tournament ${q.id}: ${faster(q.v)}`));
+}
+function drawTables() {
+  const st = S.status;
+  $("remNote").textContent = `${num(st.remote_hosts || 0)} remote hosts seen` + (st.p2p_ports ? `, ${st.p2p_ports} local ports talking to 8 or more peers` : "") + ".";
+  $("remotes").innerHTML = `<tr><th>Host</th><th>Name</th><th>App</th><th class="n">Data</th><th class="n">Rate</th><th class="n">Packets</th><th class="n">Hops by TTL</th><th>Compared</th></tr>` + (st.remotes || []).map((r) => `<tr><td>${esc(r.ip)}</td><td>${esc(r.name || "–")}</td><td>${esc(r.app)}</td><td class="n">${fmt(r.bytes60 / 1e6, 2)} MB</td><td class="n">${fmt(r.rate_mbps, 2)} Mb/s</td><td class="n">${num(r.packets)}</td><td class="n">${r.ttl_hops >= 0 ? r.ttl_hops : "–"}</td><td>${r.tracked ? "yes" : "no"}</td></tr>`).join("");
+  $("links").innerHTML = `<tr><th>Link</th><th class="n">Hops</th><th class="n">Added round trip</th><th class="n">One way</th><th class="n">At start</th><th class="n">Jitter</th><th class="n">Loss</th><th class="n">Your traffic</th><th class="n">Load</th><th class="n">Capacity</th><th class="n">Model weight</th><th class="n">Samples</th><th class="n">Routes</th></tr>` +
+    (st.links || []).slice().sort((a, b) => (b.traffic_mbps || 0) - (a.traffic_mbps || 0) || (b.routes || []).length - (a.routes || []).length).map((l) => `<tr><td>${esc(shortName(l.a))} › ${esc(shortName(l.b))}${l.tail ? '<br><span class="small quiet">from TCP handshake</span>' : ""}</td><td class="n">${l.span}</td><td class="n">${fmt(l.contrib_ms, 2)} ms</td><td class="n">${fmt(l.delay_ms, 2)} ms</td><td class="n">${fmt(l.base_delay_ms, 2)} ms</td><td class="n">${fmt(l.jitter_ms, 2)} ms</td><td class="n">${pct(l.loss)}</td><td class="n">${fmt(l.traffic_mbps, 2)} Mb/s</td><td class="n">${pct(l.util)}</td><td class="n">${fmt(l.capacity_mbps, 0)} Mb/s</td><td class="n">${fmt(l.w_link, 3)}</td><td class="n">${num(l.samples)}</td><td class="n">${(l.routes || []).length}</td></tr>`).join("");
 }
 
-function renderRemotes() {
-  const st = S.status || {};
-  const rem = st.remotes || [];
-  $("remNote").textContent = `${st.remote_hosts || 0} remote hosts seen` + (st.p2p_ports ? `, ${st.p2p_ports} local port(s) talking to 8+ peers (P2P)` : "");
-  $("remTbl").innerHTML = `<tr><th>host</th><th>name</th><th>app</th><th class="num">MB (60 s)</th><th class="num">Mb/s</th><th class="num">packets</th><th class="num">TTL hops</th><th>analysed</th></tr>` +
-    rem.map((r) => `<tr><td>${esc(r.ip)}</td><td>${esc(r.name || "")}</td><td>${esc(r.app)}</td><td class="num">${fmt(r.bytes60 / 1e6, 2)}</td>
-      <td class="num">${fmt(r.rate_mbps, 2)}</td><td class="num">${r.packets}</td><td class="num">${r.ttl_hops >= 0 ? r.ttl_hops : "-"}</td><td>${r.tracked ? "yes" : ""}</td></tr>`).join("");
+// ------------------------------------------------------------- tournaments --
+const running = () => S.live && S.status.campaign && S.status.campaign.arms ? S.status.campaign : null;
+const selected = () => S.selTour !== null && S.tours.find((t) => t.id === S.selTour) || (running() ? null : S.tours[S.tours.length - 1] || null);
+const legend = (a) => (a.incumbent ? "current choice, " : "") + algosOf(a.label);
+const saidOf = (t, w) => !t.arms && !(t.tests || []).length && /same path/i.test(t.result || "") ? "All four algorithms chose the same path, so there was nothing to test." : reason(t, w, (p) => `<b>${esc(algosOf(((t.arms || []).find((a) => same(a.path, p)) || {}).label))}</b>`);
+function armsTable(arms, rows) { return `<div class="wide"><table class="versus"><tr><th>Path</th>${rows.map(([n]) => `<th class="n">${n}</th>`).join("")}</tr>` + arms.map((a) => `<tr><td><b>${esc(algosOf(a.label))}</b><br><span class="small quiet">${a.incumbent ? "current choice, " : ""}${(a.path || []).length - 1} links</span></td>${rows.map(([, f]) => `<td class="n">${f(a)}</td>`).join("")}</tr>`).join("") + `</table></div>`; }
+function drawTours() {
+  const w = rules(S.cfg), r = running(), sel = selected();
+  const h = (r ? `<li><button aria-pressed="${!sel}" data-id=""><span>${r.id}</span><span><b>Running</b> <span class="quiet">${destName(r)}</span></span></button></li>` : "") + S.tours.slice().reverse().map((t) => { const v = t.vs_dijkstra;
+    return `<li><button aria-pressed="${sel === t}" data-id="${t.id}" class="${t.swap ? "moved" : ""}"><span>${t.id}<br><span class="small quiet">${fmt(t.t, 0)} s</span></span><span><b>${t.swap ? `Would move to ${esc(t.swap.to)}` : "Would stay"}</b> <span class="quiet">${destName(t)}</span><br><span class="small quiet">${saidOf(t, w)}${v && has(v.latency_pct) ? ` Against shortest path: ${v.same_path ? "same path" : faster(v.latency_pct)}.` : ""}</span></span></button></li>`; }).join("");
+  $("tours").innerHTML = h ? `<ol class="tours long">${h}</ol>` : `<p class="quiet">None yet. One starts when a destination has a second path${S.live ? ", or when you ask for it" : ""}.</p>`;
+  $("tours").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { S.selTour = b.dataset.id ? +b.dataset.id : null; drawTours(); drawTour(); const n = $("tours").querySelector("[aria-pressed=true]"); if (n) n.focus({ preventScroll: true }); }));
+}
+function drawTour() {
+  const box = $("tour"), w = rules(S.cfg), t = selected(), c = running(); box.hidden = !t && !c; if (box.hidden) return;
+  if (!t) { const cur = c.current || {}, per = c.arms.map((a) => a.frames || []), done = per.reduce((s, f) => s + f.length, 0);
+    box.innerHTML = `<h2>Tournament ${c.id} is running</h2><p style="margin:4px 0 12px">${destName(c)}, ${esc(c.trigger)}. Round ${cur.round || "–"} of ${c.frames_per_arm}, ${done} of ${c.arms.length * c.frames_per_arm} measurements done.</p>` + armsTable(c.arms, [["Segments", (a) => a.segments], ["Complete sets", (a) => `${a.recv ?? 0} of ${a.sent ?? 0}`], ["Last round", (a) => { const f = (a.frames || []).slice(-1)[0]; return f ? fmt(f.rtt_ms) + " ms" : "–"; }]]) + roundsChart(c.arms, per, c.frames_per_arm, legend); return; }
+  const v = t.vs_dijkstra, om = t.omnibus_rm_anova || {};
+  let h = `<h2>Tournament ${t.id}: ${t.swap ? `would move to ${esc(t.swap.to)}` : "would stay"}</h2><p class="quiet" style="margin:2px 0 12px">${destName(t)}. Started at ${fmt(t.t, 0)} s, ${esc(t.trigger)}. Your PC's routing is unchanged.</p>`;
+  if (t.arms) h += armsTable(t.arms, [["Sets lost", (a) => lostText(a)], ["Round trip", (a) => fmt(a.mean_rtt_ms) + " ms"], ["Bandwidth", (a) => fmt(a.bottleneck_bw_mbps, 0) + " Mb/s"]]) + `<h3>What a move needs</h3>` + gates(t, w) + `<h3>The evidence</h3>` + roundsChart(t.arms, framesOf(t), 0, legend) + `<p class="small quiet">Round trips are added up from real probes along the pieces of each path. No packet travelled a hypothetical path end to end.</p>`;
+  else h += `<p>${saidOf(t, w)}</p>`;
+  if (v && has(v.latency_pct)) h += `<p style="margin-top:10px"><b>Against shortest path:</b> ${v.same_path ? "same path, no difference." : `${faster(v.latency_pct)} (95% interval ${fmt((v.latency_pct_ci || [])[0])} to ${fmt((v.latency_pct_ci || [])[1])}%), ${fmt(v.rtt_engine_ms)} against ${fmt(v.rtt_dijkstra_ms)} ms, Goodness ${signed(v.goodness_delta, 2)}, cost J ${fmt(v.J_delta, 2)} lower.`}</p>`;
+  h += `<details ${drawTour.open ? "open" : ""}><summary>All figures</summary><div class="wide"><table><tr><th>Algorithm</th><th>Path</th><th class="n">Cost J(P)</th><th class="n">Predicted</th></tr>` + (t.algorithms || []).map((a) => `<tr><td>${esc(a.algorithm)}</td><td class="wrap hops small">${hopsText(a.path)}</td><td class="n">${fmt(a.J, 3)}</td><td class="n">${fmt((a.predicted || {}).rtt_ms)} ms</td></tr>`).join("") + `</table></div>`;
+  if (t.arms) h += `<div class="wide"><table style="margin-top:12px"><tr><th>Path</th><th class="n">Segments</th><th class="n">Links</th><th class="n">Delivered</th><th class="n">Goodness</th></tr>` + t.arms.map((a) => `<tr><td>${esc(algosOf(a.label))}</td><td class="n">${a.segments}</td><td class="n">${a.hops}</td><td class="n">${pct(a.efficiency)}</td><td class="n">${fmt(a.goodness, 2)}</td></tr>`).join("") + `</table></div><div class="wide"><table style="margin-top:12px"><tr><th>Challenger</th><th class="n">F</th><th class="n">p, Holm</th><th class="n">Partial η²</th><th class="n">RTT ratio (95% interval)</th><th class="n">Goodness gain</th><th>Loss rule</th><th class="n">Confidence</th></tr>` +
+    (t.tests || []).map((x) => `<tr><td>${esc(algosOf(x.challenger))}</td><td class="n">${fmt(x.F, 2)}</td><td class="n">${pval(x.p_holm)}</td><td class="n">${fmt(x.eta2_partial, 3)}</td><td class="n">${fmt(x.rtt_ratio, 3)} (${fmt(x.rtt_ratio_ci[0], 3)} to ${fmt(x.rtt_ratio_ci[1], 3)})</td><td class="n">${signed(x.delta_goodness, 2)}</td><td>${esc(x.confidence.constraint || "none")}</td><td class="n">${fmt(x.confidence.C, 3)}</td></tr>`).join("") + `</table></div><p class="small quiet" style="margin-top:10px">All paths together, repeated-measures ANOVA on log10 round-trip time: F(${om.df1}, ${om.df2}) = ${fmt(om.F, 2)}, p = ${pval(om.p)}, partial η² = ${fmt(om.eta2_partial, 3)}, ${om.subjects} rounds.</p>`;
+  h += `<p class="small quiet">Engine's own words: ${esc(t.result)}.</p>`;
+  box.innerHTML = h + `</details>`; box.querySelector("details").addEventListener("toggle", (e) => (drawTour.open = e.target.open));
 }
 
-function renderLinks() {
-  const ls = (S.status.links || []).slice().sort((a, b) => (b.traffic_mbps || 0) - (a.traffic_mbps || 0) || b.routes.length - a.routes.length);
-  $("linkTbl").innerHTML = `<tr><th>link</th><th class="num">IP hops</th><th class="num">contribution ms</th><th class="num">delay ms</th><th class="num">start-up</th>
-    <th class="num">jitter</th><th class="num">loss %</th><th class="num">traffic Mb/s</th><th class="num">util %</th><th class="num">capacity</th><th class="num">W_link</th><th class="num">samples</th><th class="num">routes</th></tr>` +
-    ls.map((l) => `<tr><td>${esc(shortName(l.a))} &gt; ${esc(shortName(l.b))}${l.tail ? '<span class="tag">passive</span>' : ""}</td><td class="num">${l.span}</td>
-      <td class="num">${fmt(l.contrib_ms, 2)}</td><td class="num">${fmt(l.delay_ms, 2)}</td><td class="num">${fmt(l.base_delay_ms, 2)}</td><td class="num">${fmt(l.jitter_ms, 2)}</td>
-      <td class="num">${fmt(100 * (l.loss || 0), 1)}</td><td class="num">${fmt(l.traffic_mbps, 2)}</td><td class="num">${fmt(100 * (l.util || 0), 1)}</td>
-      <td class="num">${fmt(l.capacity_mbps, 0)}</td><td class="num">${fmt(l.w_link, 3)}</td><td class="num">${l.samples}</td><td class="num">${(l.routes || []).length}</td></tr>`).join("");
-}
-
-function renderImpChart() {
-  const svg = $("impChart"); svg.innerHTML = "";
-  const tl = S.timeline;
-  if (!tl.length) return;
-  const W = 1000, H = 200, L = 44, R = 150, T = 12, B = 22;
-  const pts = tl.map((e) => ({ t: e.t, v: ((e.improvement || {}).predicted || {}).latency_pct })).filter((p) => p.v !== null && p.v !== undefined);
-  const ver = S.tournaments.filter((t) => t.vs_dijkstra && t.vs_dijkstra.latency_pct !== undefined).map((t) => ({ t: t.t + (t.duration_s || 0), v: t.vs_dijkstra.latency_pct, id: t.id }));
-  const all = pts.map((p) => p.v).concat(ver.map((p) => p.v), [0]);
-  let lo = Math.min(...all), hi = Math.max(...all, 1); const pad = (hi - lo) * 0.15 + 0.5; lo -= pad; hi += pad;
-  const t0 = tl[0].t, t1 = Math.max(tl[tl.length - 1].t, t0 + 1);
-  const sx = (t) => L + ((t - t0) / (t1 - t0)) * (W - L - R), sy = (v) => H - B - ((v - lo) / (hi - lo)) * (H - T - B);
-  const mk = (tag, a, txt) => { const e = document.createElementNS(NS, tag); Object.entries(a).forEach(([k, v]) => e.setAttribute(k, v)); if (txt !== undefined) e.textContent = txt; svg.appendChild(e); return e; };
-  for (let i = 0; i <= 4; i++) { const v = lo + ((hi - lo) * i) / 4; mk("line", { x1: L, x2: W - R, y1: sy(v), y2: sy(v), stroke: "#25303b" });
-    mk("text", { x: L - 4, y: sy(v) + 4, "text-anchor": "end", "font-size": 10, fill: "#8a96a3" }, v.toFixed(1) + "%"); }
-  mk("line", { x1: L, x2: W - R, y1: sy(0), y2: sy(0), stroke: "#56657a" });
-  for (let i = 0; i <= 5; i++) { const t = t0 + ((t1 - t0) * i) / 5; mk("text", { x: sx(t), y: H - 6, "text-anchor": "middle", "font-size": 10, fill: "#8a96a3" }, t.toFixed(0) + "s"); }
-  if (pts.length) mk("polyline", { points: pts.map((p) => `${sx(p.t).toFixed(1)},${sy(p.v).toFixed(1)}`).join(" "), fill: "none", stroke: "#ff9a1f", "stroke-width": 2 });
-  ver.forEach((p) => { const c = mk("circle", { cx: sx(p.t), cy: sy(p.v), r: 4.5, fill: "#2ecc71" }); mk("title", {}, `tournament #${p.id}: ${p.v.toFixed(1)}%`); c.appendChild(svg.lastChild); });
-  mk("rect", { x: W - R + 12, y: T, width: 10, height: 3, fill: "#ff9a1f" }); mk("text", { x: W - R + 28, y: T + 5, "font-size": 11, fill: "#c5ced8" }, "predicted (weighted)");
-  mk("circle", { cx: W - R + 17, cy: T + 20, r: 4, fill: "#2ecc71" }); mk("text", { x: W - R + 28, y: T + 24, "font-size": 11, fill: "#c5ced8" }, "verified (per test)");
-}
-
-// ---------------------------------------------------------- tournaments --
-function W() { const d = (S.cfg && S.cfg.decision) || {};
-  return { eta: d.w_eta ?? 0.4, ci: d.w_ci ?? 0.35, g: d.w_g ?? 0.25, thr: d.threshold ?? 0.7, loss: d.loss_budget ?? 0.03 }; }
-function destLbl(t) { const d = t.destination || {}; return `${d.name || d.ip || "?"}${d.app ? " (" + d.app + ")" : ""}`; }
-
-function explain(t) {
-  if (!t.arms) return { verdict: t.result, lines: [t.result && /same path/.test(t.result) ? "Every algorithm returned the same path towards this destination, so the engine equals Dijkstra here." : ""] };
-  const w = W(), inc = t.arms.find((a) => a.incumbent) || t.arms[0], lines = [];
-  lines.push(`Engine's current choice: <b>${esc(inc.label)}</b> <span class="pathchip">${pathTxt(inc.path)}</span>: composite RTT ${fmt(inc.mean_rtt_ms, 1)} ms
-    from ${inc.recv}/${inc.sent} complete probe sets (${inc.segments} segment${inc.segments === 1 ? "" : "s"}), path efficiency ${fmt(100 * inc.efficiency, 1)}%, Goodness ${fmt(inc.goodness, 2)}.`);
-  (t.tests || []).forEach((x) => {
-    const a = t.arms.find((y) => y.label === x.challenger) || {}, c = x.confidence, faster = x.rtt_ratio < 1;
-    let s = `Challenger <b>${esc(x.challenger)}</b> <span class="pathchip">${pathTxt(a.path)}</span>: composite RTT ${fmt(a.mean_rtt_ms, 1)} ms (${a.recv}/${a.sent} sets, ${a.segments} segments).
-      RTT ratio ${fmt(x.rtt_ratio, 3)} (95% CI ${fmt(x.rtt_ratio_ci[0], 3)}-${fmt(x.rtt_ratio_ci[1], 3)}): ${faster ? fmt(100 * (1 - x.rtt_ratio), 1) + "% faster" : fmt(100 * (x.rtt_ratio - 1), 1) + "% slower"};
-      F(${x.df1},${x.df2}) = ${fmt(x.F, 1)}, Holm p = ${fmtP(x.p_holm)}, partial eta^2 = ${fmt(x.eta2_partial, 3)}; dGoodness = ${fmt(x.delta_goodness, 2)}.
-      C = ${fmt(w.eta, 2)}*${fmt(c.s_eta, 2)} + ${fmt(w.ci, 2)}*${fmt(c.s_ci, 2)} + ${fmt(w.g, 2)}*${fmt(c.s_g, 2)} = <b>${fmt(c.C, 3)}</b> (threshold ${w.thr}).`;
-    const why = [];
-    if (c.constraint === "repair") why.push(`the current path breaks the ${w.loss * 100}% loss budget and this one does not`);
-    if (c.constraint === "violates") why.push(`it breaks the ${w.loss * 100}% loss budget`);
-    if (!c.significant) why.push("not significant after Holm correction");
-    if (c.s_ci < 0 && c.constraint !== "repair") why.push("its measured RTT is worse");
-    if (c.s_ci === 0 && c.significant) why.push('the RTT CI includes "no difference"');
-    if (c.s_g < 0) why.push("its Goodness is lower");
-    if (c.passes) why.push(`C exceeds ${w.thr} and the test is significant: it qualifies`);
-    else if (c.C <= w.thr) why.push(`C is below ${w.thr}`);
-    lines.push(s + " <i>" + why.join("; ") + ".</i>");
-  });
-  let verdict = t.result;
-  if (t.swap) verdict = `The engine would switch ${t.swap.from} -> ${t.swap.to} for this destination (C = ${fmt(t.swap.C, 3)}). Virtual: your PC's routing is unchanged.`;
-  return { verdict, lines };
-}
-
-function confBars(t) {
-  const w = W();
-  return (t.tests || []).map((x) => {
-    const c = x.confidence, parts = [["eta^2", w.eta * c.s_eta, "#3d8bff"], ["RTT CI", w.ci * c.s_ci, "#9b59b6"], ["Goodness", w.g * c.s_g, "#2ecc71"]];
-    const pos = (v) => ((v + 1) / 2) * 100;
-    let acc = 0, segs = "";
-    parts.forEach(([n, v, col]) => { const a = acc, b = acc + v; acc = b; const lo = Math.min(pos(a), pos(b)), hi = Math.max(pos(a), pos(b));
-      segs += `<div title="${n}: ${v.toFixed(3)}" style="left:${lo}%;width:${hi - lo}%;background:${col};opacity:${v < 0 ? 0.45 : 0.9}"></div>`; });
-    segs += `<div style="left:${pos(0)}%;width:1px;background:#999"></div><div style="left:${pos(w.thr)}%;width:2px;background:#ffd27a"></div>`;
-    return `<div style="margin:6px 0"><div class="muted">${esc(x.challenger)}: C = ${fmt(c.C, 3)} ${c.passes ? "(passes)" : ""}<span style="float:right">-1 &nbsp; 0 &nbsp; threshold &nbsp; +1</span></div><div class="bar">${segs}</div></div>`;
-  }).join("") + `<div class="muted" style="font-size:11px">blue = 0.40*eta^2, purple = 0.35*RTT-CI score, green = 0.25*Goodness score; yellow line = threshold</div>`;
-}
-
-function miniChart(arms, perArm) {
-  const Wd = 440, H = 150, L = 36, R = 8, T = 8, B = 20;
-  const all = perArm.flat().map((f) => f.rtt_ms).filter((v) => v);
-  if (!all.length) return "";
-  const ymax = Math.max(...all) * 1.15, ymin = Math.max(0, Math.min(...all) * 0.85), n = Math.max(10, ...perArm.map((a) => a.length));
-  const sx = (r) => L + ((r - 1) / Math.max(1, n - 1)) * (Wd - L - R), sy = (v) => H - B - ((v - ymin) / (ymax - ymin || 1)) * (H - T - B);
-  const pal = ["#2ecc71", "#ff9a1f", "#3d8bff", "#e74c3c"];
-  let s = `<svg viewBox="0 0 ${Wd} ${H}" style="width:100%;height:${H}px">`;
-  for (let i = 0; i <= 3; i++) { const v = ymin + ((ymax - ymin) * i) / 3; s += `<line x1="${L}" x2="${Wd - R}" y1="${sy(v)}" y2="${sy(v)}" stroke="#25303b"/><text x="${L - 4}" y="${sy(v) + 4}" text-anchor="end" font-size="10" fill="#8a96a3">${v.toFixed(0)}</text>`; }
-  for (let r = 1; r <= n; r++) s += `<text x="${sx(r)}" y="${H - 5}" text-anchor="middle" font-size="9" fill="#8a96a3">${r}</text>`;
-  perArm.forEach((fr, i) => {
-    const pts = fr.filter((f) => f.rtt_ms).map((f) => `${sx(f.round)},${sy(f.rtt_ms)}`).join(" ");
-    s += `<polyline points="${pts}" fill="none" stroke="${pal[i % 4]}" stroke-width="2"/>`;
-    fr.filter((f) => f.rtt_ms).forEach((f) => (s += `<circle cx="${sx(f.round)}" cy="${sy(f.rtt_ms)}" r="2.5" fill="${pal[i % 4]}"/>`));
-  });
-  return s + `</svg><div class="legend">` + arms.map((a, i) => `<span><i style="background:${pal[i % 4]}"></i>${esc(a.label)}</span>`).join("") + `<span>y: frame RTT (ms), x: round</span></div>`;
-}
-
-function renderTournament() {
-  const st = S.status || {}, box = $("tourBox"), c = st.campaign;
-  if (c && c.arms && S.live) {
-    const cur = c.current || {};
-    $("tourTitle").textContent = `Tournament #${c.id} - probing now`;
-    const perArm = c.arms.map((a) => a.frames || []);
-    const done = perArm.reduce((s, f) => s + f.length, 0), total = c.arms.length * c.frames_per_arm;
-    box.innerHTML = `<div class="explain"><p>Destination: <b>${esc(destLbl(c))}</b>, trigger: <b>${esc(c.trigger)}</b></p>
-      <p>Round ${cur.round || "-"} of ${c.frames_per_arm}: measuring <b>${esc((c.arms[cur.arm] || {}).label || "")}</b> <span class="pathchip">${pathTxt(cur.path)}</span></p>
-      <div class="bar" style="margin-top:6px"><div style="left:0;width:${(100 * done) / total}%;background:#ff9a1f"></div></div>
-      <p class="muted">${done}/${total} frames; each frame = 5 blocks x 8 probe sets, a set = the TTL-limited probes that compose the path's RTT. Arms are interleaved round by round.</p></div>` +
-      `<table><tr><th>arm</th><th class="num">segments</th><th class="num">sets ok</th><th class="num">last frame RTT</th></tr>` +
-      c.arms.map((a) => { const f = (a.frames || []).slice(-1)[0];
-        return `<tr><td>${esc(a.label)}</td><td class="num">${a.segments}</td><td class="num">${a.recv ?? 0}/${a.sent ?? 0}</td><td class="num">${f ? fmt(f.rtt_ms, 1) + " ms" : "-"}</td></tr>`; }).join("") +
-      `</table>` + miniChart(c.arms, perArm);
-    return;
-  }
-  const t = (S.selTour !== null && S.tournaments.find((x) => x.id === S.selTour)) || S.tournaments[S.tournaments.length - 1];
-  if (!t) { $("tourTitle").textContent = "Tournament"; box.innerHTML = "No tournament yet. They start once a destination has an alternative path (or press the button)."; return; }
-  $("tourTitle").textContent = `Tournament #${t.id} at ${fmt(t.t, 0)} s`;
-  const ex = explain(t);
-  let h = `<div class="explain"><p>Destination: <b>${esc(destLbl(t))}</b>, trigger: <b>${esc(t.trigger)}</b></p><p><b>${esc(ex.verdict)}</b></p>` + ex.lines.map((l) => `<p>${l}</p>`).join("") + `</div>`;
-  const v = t.vs_dijkstra;
-  if (v) h += `<div class="explain"><b>Engine vs Dijkstra:</b> ${v.same_path ? "same path, 0% difference." : `${sgn(v.latency_pct, 1, "%")} lower RTT (95% CI ${fmt((v.latency_pct_ci || [])[0], 1)} to ${fmt((v.latency_pct_ci || [])[1], 1)} %), ${fmt(v.rtt_dijkstra_ms, 1)} vs ${fmt(v.rtt_engine_ms, 1)} ms; dGoodness ${sgn(v.goodness_delta, 2)}; dJ ${sgn(v.J_delta, 2)}.`}</div>`;
-  h += `<table><tr><th>algorithm</th><th>path</th><th class="num">J(P)</th><th class="num">pred. RTT</th></tr>` +
-    (t.algorithms || []).map((a) => `<tr><td>${esc(a.algorithm)}</td><td><span class="pathchip">${pathTxt(a.path)}</span></td><td class="num">${fmt(a.J, 3)}</td><td class="num">${fmt((a.predicted || {}).rtt_ms, 1)}</td></tr>`).join("") + `</table>`;
-  if (t.arms) {
-    h += `<div class="muted" style="margin:8px 0 3px">Measured arms</div><div class="scroll"><table><tr><th>arm</th><th class="num">RTT ms</th><th class="num">sets ok</th><th class="num">segments</th>
-      <th class="num">hops</th><th class="num">BW Mb/s</th><th class="num">eff %</th><th class="num">Goodness</th></tr>` +
-      t.arms.map((a) => `<tr><td>${esc(a.label)}</td><td class="num">${fmt(a.mean_rtt_ms, 1)}</td><td class="num">${a.recv}/${a.sent}</td><td class="num">${a.segments}</td>
-        <td class="num">${a.hops}</td><td class="num">${fmt(a.bottleneck_bw_mbps, 0)}</td><td class="num">${fmt(100 * a.efficiency, 1)}</td><td class="num">${fmt(a.goodness, 2)}</td></tr>`).join("") + `</table></div>`;
-    const om = t.omnibus_rm_anova || {};
-    h += `<p class="muted">Omnibus RM-ANOVA on log10 RTT: F(${om.df1},${om.df2}) = ${fmt(om.F, 2)}, p = ${fmtP(om.p)}, partial eta^2 = ${fmt(om.eta2_partial, 3)}, subjects (rounds) = ${om.subjects}</p>`;
-    h += `<div class="scroll"><table><tr><th>challenger</th><th class="num">F</th><th class="num">p Holm</th><th class="num">eta^2p</th><th class="num">RTT ratio [95% CI]</th><th class="num">dG</th><th>constraint</th><th class="num">C</th></tr>` +
-      (t.tests || []).map((x) => `<tr><td>${esc(x.challenger)}</td><td class="num">${fmt(x.F, 2)}</td><td class="num">${fmtP(x.p_holm)}</td><td class="num">${fmt(x.eta2_partial, 3)}</td>
-        <td class="num">${fmt(x.rtt_ratio, 3)} [${fmt(x.rtt_ratio_ci[0], 3)}, ${fmt(x.rtt_ratio_ci[1], 3)}]</td><td class="num">${fmt(x.delta_goodness, 2)}</td>
-        <td>${esc(x.confidence.constraint || "-")}</td><td class="num">${fmt(x.confidence.C, 3)}</td></tr>`).join("") + `</table></div>`;
-    h += confBars(t);
-    h += miniChart(t.arms, t.arms.map((a) => (a.frame_log10_rtt || []).map((v, i) => ({ round: i + 1, rtt_ms: v === null ? null : Math.pow(10, v) }))));
-  }
-  box.innerHTML = h;
-  box.classList.remove("muted");
-}
-
-function renderHistory() {
-  const box = $("histBox"), vis = S.tournaments.slice().reverse();
-  if (!vis.length) { box.innerHTML = "Nothing yet."; return; }
-  box.classList.remove("muted");
-  box.innerHTML = vis.map((t) => {
-    const best = (t.tests || []).slice().sort((a, b) => b.confidence.C - a.confidence.C)[0];
-    let why;
-    if (t.swap) why = best ? `challenger ${fmt(100 * (1 - best.rtt_ratio), 1)}% faster, C ${fmt(best.confidence.C, 2)}` : "";
-    else if (!t.arms) why = esc(t.result);
-    else if (best) why = `best challenger ${esc(best.challenger)}: C ${fmt(best.confidence.C, 2)} < ${W().thr}` + (best.rtt_ratio > 1 ? " (slower)" : best.confidence.significant ? "" : " (not significant)");
-    const v = t.vs_dijkstra;
-    const vd = v ? (v.same_path ? "engine = Dijkstra (0%)" : `engine vs Dijkstra: ${sgn(v.latency_pct, 1, "%")} RTT`) : "";
-    return `<div class="hitem ${t.swap ? "swap" : ""} ${S.selTour === t.id ? "sel" : ""}" data-id="${t.id}">
-      <b>#${t.id}</b> <span class="muted">${fmt(t.t, 0)} s, ${esc(t.trigger)}</span><br><span>${esc(destLbl(t))}</span><br>
-      ${t.swap ? `<b style="color:#7dffb0">WOULD SWITCH ${esc(t.swap.from)} -&gt; ${esc(t.swap.to)}</b>` : `<span>${esc(t.result)}</span>`}
-      <div class="why">${why}${vd ? "; " + vd : ""}</div></div>`;
-  }).join("");
-  box.querySelectorAll(".hitem").forEach((el) => el.addEventListener("click", () => { S.selTour = +el.dataset.id; renderTournament(); renderHistory(); }));
-}
-
-function renderAll() {
+// ------------------------------------------------------------------- data --
+function render(force) {
   if (!S.status) return;
-  renderHeader(); renderImprovement(); renderGraph(); renderDests(); renderSel(); renderRemotes(); renderLinks();
-  renderImpChart(); renderTournament(); renderHistory();
+  const sig = JSON.stringify([S.run, S.live, S.status.t, S.tours.length]); if (sig === render.sig && !force) return; render.sig = sig;
+  drawState(); drawDests(); drawMap(); drawSel(); drawGain(); drawTables();
+  const ts = JSON.stringify([S.run, S.live, S.selTour, S.tours.length, running()]); if (ts !== render.ts) { render.ts = ts; drawTours(); drawTour(); }
 }
-
-// ---------------------------------------------------------------- data --
+function showEmpty(html) { $("empty").innerHTML = html; $("empty").hidden = false; $("content").hidden = true; }
 async function loadRuns() {
-  S.runs = (await api("/api/runs")).filter((r) => r.scenario === "live");
-  const sel = $("runSel");
-  sel.innerHTML = S.runs.slice().reverse().map((r) => `<option value="${esc(r.name)}">${esc(r.name)}${r.live ? " (live)" : ""}</option>`).join("");
-  const want = new URLSearchParams(location.search).get("run");
-  const pick = (want && S.runs.find((r) => r.name === want)) || S.runs.slice().reverse().find((r) => r.live) || S.runs[S.runs.length - 1];
-  if (pick) { sel.value = pick.name; await openRun(pick.name); }
-  else $("destTbl").innerHTML = `<tr><td class="muted">No live run yet. Start one with: powershell -ExecutionPolicy Bypass -File engine\\run_live.ps1 (as administrator)</td></tr>`;
+  S.runs = (await api("/api/runs")).filter((r) => r.scenario === "live").reverse(); serverState(true);
+  const sel = $("runSel"), cur = sel.value; $("runBox").hidden = !S.runs.length;
+  sel.innerHTML = S.runs.map((r) => `<option value="${esc(r.name)}">${esc(r.name)}${r.live ? " (live)" : ""}</option>`).join(""); if (S.runs.some((r) => r.name === cur)) sel.value = cur;
 }
 async function openRun(name) {
-  S.run = name; S.sel = null; S.selTour = null; S.layoutKey = ""; S.dots = [];
   const d = await api(`/api/run/${name}`);
-  S.live = d.live; S.status = d.status; S.tournaments = d.tournaments || []; S.timeline = d.timeline_live || [];
+  Object.assign(S, { run: name, sel: null, selTour: null, live: d.live, meta: d.meta || {}, status: d.status, tours: d.tournaments || [], timeline: d.timeline_live || [] });
   history.replaceState(null, "", `?run=${encodeURIComponent(name)}`);
-  renderAll();
+  if (!S.status) { showEmpty(`<b>${esc(name)} has no status yet.</b> The engine writes it within a few seconds of starting.`); return; }
+  $("empty").hidden = true; $("content").hidden = false; render(true);
 }
-async function poll() {
-  if (S.run) {
-    try {
-      const d = await api(`/api/live/${S.run}?since=${S.tournaments.length}&tl=${S.timeline.length}`);
-      S.live = d.live;
-      if (d.status) S.status = d.status;
-      if (d.tournaments && d.tournaments.length) S.tournaments = S.tournaments.concat(d.tournaments);
-      if (d.timeline_live && d.timeline_live.length) S.timeline = S.timeline.concat(d.timeline_live);
-      renderAll();
-    } catch (e) { /* server restarting */ }
-  }
-  setTimeout(poll, S.live ? 1000 : 4000);
+async function start() {
+  S.cfg = await api("/api/config?mode=live"); await loadRuns();
+  if (!S.runs.length) { showEmpty(`<h1 style="font-size:20px">No live run recorded yet</h1><p style="max-width:68ch;margin-top:6px">This page compares the engine's path choice with shortest-path routing for the servers your own computer talks to. It never changes your routing. To start, double-click <b>start.bat</b> and choose 8, or run this in PowerShell and accept the administrator prompt:</p><p style="margin:10px 0"><code>powershell -ExecutionPolicy Bypass -File engine\\run_live.ps1 -Minutes 30</code></p><p>Routes appear here after about a minute. For a finished example, open the <a href="/">testbed recordings</a>.</p>`); return; }
+  const want = new URLSearchParams(location.search).get("run"), r = S.runs.find((x) => x.name === want) || S.runs.find((x) => x.live) || S.runs[0];
+  $("runSel").value = r.name; await openRun(r.name);
 }
-$("runSel").addEventListener("change", (e) => openRun(e.target.value));
-$("btnTour").addEventListener("click", async () => {
-  try {
-    await api(`/api/control/${S.run}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "tournament", dst: S.sel || "" }) });
-    $("ctlMsg").textContent = `tournament requested for ${S.sel || "the busiest destination"}`;
-  } catch (e) { toast("Failed: " + e.message); }
-});
-$("btnStop").addEventListener("click", async () => {
-  if (!confirm("Stop the live run? The engine finishes the current probe frame and exits.")) return;
-  try { await api(`/api/control/${S.run}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "stop" }) });
-        $("ctlMsg").textContent = "stop sent"; } catch (e) { toast("Failed: " + e.message); }
-});
-(async () => {
-  try { S.cfg = await api("/api/config?mode=live"); } catch (e) { S.cfg = {}; }
-  await loadRuns();
-  poll();
-  requestAnimationFrame(animate);
-})();
+const guard = async (f) => { try { await f(); } catch (e) { if (e instanceof ServerDown) serverState(false); else { serverState(true); toast(e.message); } } };
+async function tick() {
+  await guard(async () => {
+    if (!S.status) { await start(); return; }
+    const d = await api(`/api/live/${S.run}?since=${S.tours.length}&tl=${S.timeline.length}`); serverState(true);
+    S.live = d.live; if (d.status) S.status = d.status;
+    if ((d.tournaments || []).length) { S.tours = S.tours.concat(d.tournaments); S.selTour = null; }
+    if ((d.timeline_live || []).length) S.timeline = S.timeline.concat(d.timeline_live);
+    render();
+  });
+  setTimeout(tick, S.live ? 1000 : 4000);
+}
+$("runSel").addEventListener("change", (e) => guard(() => openRun(e.target.value)));
+$("btnTour").addEventListener("click", () => guard(async () => { await send(S.run, { action: "tournament", dst: S.sel || "" }); $("ctlMsg").textContent = `Tournament asked for on ${S.sel ? nameOf(S.sel) : "the busiest destination"}.`; }));
+$("btnStop").addEventListener("click", () => { if (confirm("Stop the live run? The engine finishes the current probing round and exits.")) guard(async () => { await send(S.run, { action: "stop" }); $("ctlMsg").textContent = "Stop sent."; }); });
+let resizeT; addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => render(true), 80); });
+guard(start).then(() => setTimeout(tick, 1000));
 </script>
 </body>
 </html>
