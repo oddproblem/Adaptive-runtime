@@ -103,6 +103,10 @@ These numbers come from real runs on the testbed. The packets crossed real Linux
 | UDP received | 5.10 Mb/s | 6.00 Mb/s |
 | TCP round-trip time | 48.9 ms | 22.9 ms |
 
+Read the last row with care. The engine's own probes measured 9.2 ms on the lossy path and 20.5 ms on the new one, so this move stopped the loss and did not shorten the path. The TCP figure for the lossy path includes a stretch of 261 ms readings just before the move. In both scenarios TCP also reported a high round-trip time on the narrow path before any fault (66.8 ms and 80.7 ms).
+
+![The loss run in the dashboard, dark theme](docs/images/dashboard-dark-loss.png)
+
 **Transient scenario (congestion that comes and goes).** The engine swapped away from the congested path at 75 s, noticed that the traffic demand had fallen after the flood ended at about 122 s, and swapped back to the faster path at 149 s, 27 seconds after the congestion ended. It then stayed there through four more tournaments without flapping. This run was done during testing and its folder is not included in the repository.
 
 **Live mode on a home connection.** On the author's Wi-Fi the engine mapped about 50 routers and servers, named and labelled the services in use (YouTube, GitHub, Cloudflare, Microsoft), and predicted 0 percent improvement. This is a correct result, not a failure: from one computer there is normally only one route to each website, so there is nothing to improve on. See [section 9](#9-live-mode-your-own-traffic).
@@ -317,19 +321,37 @@ Press `Ctrl+C` in the window, or use the stop button in the interactive dashboar
 
 ## 8. The dashboard
 
-Every scenario starts a web dashboard at **`http://localhost:8090`**. It listens only on your own computer. It is plain HTML and JavaScript with no external libraries, and everything on it comes from files the engine writes and from the switches' real flow counters.
+Every scenario starts a web dashboard at **`http://localhost:8090`**. It listens only on your own computer. It is plain HTML, CSS and JavaScript with no external libraries and no build step, it works offline, and it follows your light or dark setting. Everything on it comes from files the engine writes and from the switches' real flow counters.
 
-| Panel | What it shows |
+![The dashboard just after the engine moved traffic, from the recorded congestion run](docs/images/dashboard-after-move.png)
+
+*The recorded `congestion` run, 14 seconds after the move.*
+
+**How to read the network map.** It is drawn like a railway track diagram, and each part of a line is a measurement:
+
+| On the map | Meaning |
 |---|---|
-| Header | Engine time, phase, active algorithm, active path, swaps and tournaments, dwell timer, tshark packets parsed, flow-mods sent. |
-| Network graph | Switches, hosts and links. Link colour shows measured loss and utilisation. The path carrying user traffic is highlighted green. The path being probed is dashed orange. Moving dots follow the real packet counters (blue user traffic, orange probes, grey link telemetry). |
-| Controls (interactive scenario) | Start and stop a UDP flood, degrade or repair any link (real packet loss and extra delay), request a tournament, stop the run. |
-| Tournament panel | While running: progress round by round. Afterwards: each algorithm's path, the measured paths, the ANOVA table, the confidence bar against the 0.70 threshold, and a sentence explaining the decision. |
-| Decision history | Every tournament: switched or kept, and the reason. Click one to inspect it. |
-| Link delay chart | One line per link, with markers for your actions and for swaps. |
-| Link table | Delay, jitter, loss, utilisation, available bandwidth and the learned weight for every link. |
-| tshark panel | What the packet capture sees: packets and rates per host, hops estimated from TTL, TCP ACK round-trip time. |
-| Replay slider | For finished runs: scrub through the whole run. |
+| Solid blue line | The path in use. |
+| Filled core of a line | How full the link is. |
+| Red share of a line | The share of packets the link is losing. |
+| Cross ticks | One tick for each millisecond of one-way delay. |
+| Orange dashes around a line | A path being tested right now. |
+| Line width | Capacity. This one is configured, not measured. |
+
+![The same run during the fault: the path in use is losing packets while the other path is tested](docs/images/dashboard-during-fault.png)
+
+*The same run at 60 s: `s1-s2` is losing packets and `s1-s3-s6` is being tested.*
+
+| Part of the page | What it shows |
+|---|---|
+| Top line | Which path is in use, whether it is healthy, what changed last, and why. |
+| Network | The map above. Drag switches to rearrange it. During a live run, moving marks follow the switches' packet counters. A recording has no packet counters, so nothing moves. |
+| Timeline | The path in use, the tournaments, packet loss and round-trip time. For a finished run, drag it, press Play, or press "Replay the move". Loss and round-trip time there are what `iperf3` measured. In a live run they are the engine's link probes. |
+| Before and after | Averages before the fault, during it, and after the move. |
+| Break and repair the network (interactive scenario) | Start and stop a UDP flood, degrade or repair any link (real packet loss and extra delay), run a tournament, stop the experiment. |
+| Tournaments | Every tournament, whether traffic moved, and the reason. Choose one to see what a move needed, the confidence sum against the 0.70 threshold, and the round-by-round measurements. "All figures" has every algorithm's path and the full ANOVA table. |
+| Links | Delay (now and over the run), loss, load and the learned weight for every link, plus jitter, start-up delay and free bandwidth where the run saved them. |
+| What the engine sees in user traffic | Packets and rates per host from tshark, hops estimated from TTL, TCP ACK round-trip time, wait before the next move, switch rules sent. |
 
 You can open a finished run directly with `http://localhost:8090/?run=congestion`.
 
@@ -475,7 +497,7 @@ The design follows the two diagrams in the repository: [architecture.png](archit
 | Controller | `engine/testbed/testbed.py` | A Ryu-compatible REST controller that programs Open vSwitch with `ovs-ofctl`, builds the Mininet topology, runs traffic generators and applies link shaping. |
 | Experiment runner | `engine/testbed/run_experiment.py` | Runs a scenario end to end and writes the results. |
 | Report | `engine/testbed/make_report.py` | Builds `report.html` and `report.md`. |
-| Dashboard | `engine/dashboard/server.py`, `index.html`, `live.html` | A standard-library Python server and two single-file web pages. |
+| Dashboard | `engine/dashboard/server.py`, `index.html`, `live.html` | A standard-library Python server, two web pages, and the style, script and font they share in `assets/`. |
 | Live mode | `engine/src/live_*.cpp`, `netmap.cpp`, `winprobe.cpp`, `engine/live/winprobe.py` | Capture, route discovery and analysis of real traffic. |
 | Model | `engine/models/v3/` | The trained regressor, its scaler and the normalisation statistics. |
 | Training | `engine/ml/train_regressor.py` | Trains the regressor from `network_dataset_raw.csv`. |
@@ -655,7 +677,7 @@ Adaptive-runtime/
     models/v3/               Trained model, scaler, normalisation statistics.
     config/                  engine_v3.json, live.json.
     testbed/                 Controller, topology, scenario runner, report builder.
-    dashboard/               Dashboard server and the two web pages.
+    dashboard/               Dashboard server, the two web pages, shared assets.
     live/winprobe.py         Windows probe helper for live mode.
     scripts/                 run.sh, run_live.sh (called by the launchers).
     run_in_wsl.ps1           Windows launcher for the testbed scenarios.
@@ -682,6 +704,12 @@ This builds the engine and runs the unit tests. They check, among other things:
 * the Goodness formula;
 * the decision layer: a lossy path is repaired even with equal latency, a lossy challenger is rejected, a slower challenger on a clean network is rejected, a significant p-value with a negligible effect does not swap;
 * the tshark line parser, including empty fields and IPv6 addresses.
+
+The dashboard has its own check, which needs neither root nor Mininet. It starts the server on a free port and tests the pages, the API, the access checks and the two recorded runs:
+
+```
+python3 engine/dashboard/selftest.py --recorded
+```
 
 ### What has been exercised end to end
 

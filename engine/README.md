@@ -113,13 +113,14 @@ path. The Goodness formula itself is unchanged.
 Every run starts a dashboard at **http://localhost:8090** (the browser opens
 by itself). It shows:
 
-* the network graph: switches, user hosts and (optionally) monitor hosts;
-  links coloured by measured loss/utilisation and labelled with delay, loss
-  and utilisation; the path carrying h1<->h2 user traffic highlighted; the
-  path being probed during a tournament dashed orange; moving dots per link
-  whose rate follows the real OpenFlow flow counters (blue user traffic,
-  orange probes, grey telemetry) and whose speed follows the measured delay.
-  Hosts are drawn hollow until tshark has actually seen traffic from them.
+* the network map: switches, user hosts and (optionally) monitor hosts, laid
+  out as a track diagram with one lane per separate route. The path carrying
+  h1<->h2 user traffic is solid blue, a path being probed has orange dashes
+  around it. The red share of a line is the measured loss, its filled core is
+  the utilisation, and it has one cross tick per millisecond of measured
+  delay. Line width is the configured capacity. In a live run, moving marks
+  follow the OpenFlow flow counters; a recording has none, so nothing moves;
+* a timeline of the path in use, tournaments, loss and round-trip time;
 * the running tournament: round by round, per-arm RTT and probes returned;
   afterwards every algorithm's path and J(P), measured arms, RM-ANOVA, Holm,
   CIs, Goodness, the confidence breakdown against the threshold and a
@@ -346,7 +347,8 @@ engine/
   live/winprobe.py     Windows ICMP probe helper (live mode)
   src/live_*.cpp, netmap.cpp, winprobe.cpp   live mode (live_engine binary)
   config/live.json, run_live.ps1, scripts/run_live.sh
-  dashboard/live.html  live-mode dashboard (/live)
+  dashboard/index.html, live.html   testbed page (/) and live-mode page (/live)
+  dashboard/assets/    shared stylesheet, script and font (Overpass, SIL OFL 1.1)
   third_party/nlohmann/json.hpp (MIT)
 ```
 
