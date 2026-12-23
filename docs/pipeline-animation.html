@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pipeline walkthrough</title>
+<meta name="claude:search" content="An animated explainer of a software project's pipeline: data packets flow between components, gates and fallbacks are shown step by step. Dark blueprint look with play, pause and a scene timeline.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#070c18;--panel:#101a31;--line:#2a3b68;--ink:#e8eefc;--dim:#9db0d8;--cyan:#46d0ff;--amber:#ffb347;--sans:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans)}
+main{max-width:1280px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+.stage{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#0a1020}
+canvas{display:block;width:100%;aspect-ratio:16/9}
+#cap{margin:0;min-height:3.2em;font-size:17px;line-height:1.5;max-width:80ch;text-wrap:pretty}
+#cap b{font-family:var(--mono);font-weight:500;color:var(--amber);margin-right:.5em}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 16px;min-height:44px;cursor:pointer}
+button:hover{border-color:var(--cyan)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+#play{min-width:96px;background:var(--cyan);color:#041320;border-color:var(--cyan);font-weight:600}
+#scrub{flex:1 1 260px;min-width:160px;accent-color:var(--amber);height:44px}
+#time{font-family:var(--mono);font-size:14px;color:var(--dim);min-width:92px;text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{padding:6px 12px;font-size:14px;color:var(--dim)}
+.chips button[aria-current="true"]{color:#041320;background:var(--amber);border-color:var(--amber);font-weight:600}
+.chips span{font-family:var(--mono);margin-right:6px}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage"><canvas id="cv" role="img" aria-label="Animated walkthrough of the project pipeline, described in the caption below"></canvas></div>
+  <p id="cap" aria-live="polite"></p>
+  <div class="bar">
+    <button id="play" type="button">Pause</button>
+    <button id="restart" type="button">Restart</button>
+    <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Timeline">
+    <span id="time">0:00 / 0:00</span>
+  </div>
+  <nav class="chips" id="chips" aria-label="Scenes"></nav>
+</main>
+<script>
+const CFG={name:'Adaptive Routing Engine',theme:{a:'#58a6ff',b:'#ff9f43'},scenes:[
+{k:'Intro',kind:'title',dur:4,cap:'A routing engine that watches a real network, scores every link with machine learning, proves with statistics that a better path exists, and only then moves the traffic.',
+ kicker:'ADAPTIVE ROUTING ENGINE',l1:'Measure. Prove.',l2:'Then move the traffic.',sub:'C++17 · OpenFlow 1.3 · Mininet · XGBoost · ANOVA',pills:['Measure','Score','Propose','Test','Decide','Swap']},
+{k:'Measure',kind:'flow',title:'Measure every link, score it',dur:12,cap:'Three sensors feed telemetry every 2 seconds: packet capture, active ICMP probes on each link, and OpenFlow port counters. An XGBoost model turns delay, loss and bandwidth into one link weight.',
+ nodes:[{id:'cap',x:170,y:200,label:'tshark capture',sub:'packets via FIFO',c:'a'},{id:'icmp',x:170,y:340,label:'ICMP prober',sub:'per-link probes',c:'a'},{id:'of',x:170,y:480,label:'OpenFlow counters',sub:'port utilisation',c:'a'},
+  {id:'tel',x:490,y:340,label:'telemetry',sub:'delay, jitter, loss\nevery 2 s'},{id:'ml',x:790,y:340,label:'XGBoost scorer',sub:'one weight per link',c:'b'},{id:'alg',x:1080,y:340,label:'path algorithms',sub:'Dijkstra · A*\nAnt Colony · Genetic',c:'a'}],
+ edges:[{a:'cap',b:'tel',pk:'RTT'},{a:'icmp',b:'tel',pk:'probe'},{a:'of',b:'tel',pk:'bytes'},{a:'tel',b:'ml',pk:'features'},{a:'ml',b:'alg',pk:'W_link'}],
+ notes:[{t:7,x:520,y:500,head:true,c:'r',lines:['loss is a hard constraint','a fast but lossy path never wins']}],
+ phases:[[0,'three sensors watch the network'],[2.6,'telemetry merges them every 2 s'],[5.4,'the model turns them into one link weight'],[8,'algorithms propose paths on the weighted graph']]},
+{k:'Tournament',kind:'flow',title:'Candidate paths enter a tournament',dur:14,cap:'Each algorithm proposes a path; identical paths share one candidate. The candidates are probed in interleaved rounds using ICMP-only shadow rules, so real user traffic is never touched. A repeated-measures ANOVA then compares them.',
+ nodes:[{id:'dj',x:150,y:190,label:'Dijkstra'},{id:'as',x:150,y:290,label:'A*'},{id:'aco',x:150,y:390,label:'Ant Colony'},{id:'ga',x:150,y:490,label:'Genetic'},
+  {id:'arms',x:450,y:340,label:'candidate arms',sub:'same path = one arm\nplus the path in use',c:'b'},{id:'probe',x:750,y:340,label:'interleaved probing',sub:'shadow routing\nICMP only',c:'a'},
+  {id:'anova',x:1060,y:230,label:'Dual-ANOVA',sub:'log RTT, Holm correction',c:'a'},{id:'fe',x:1060,y:450,label:'feasibility',sub:'loss ≤ 3%, RTT ≤ 150 ms',c:'r'}],
+ edges:[{a:'dj',b:'arms'},{a:'as',b:'arms',at:.1},{a:'aco',b:'arms',at:.2},{a:'ga',b:'arms',at:.3},{a:'arms',b:'probe',pk:'10 rounds',at:1.2},{a:'probe',b:'anova',pk:'400 probes',at:2.2},{a:'probe',b:'fe',pk:'loss, RTT',at:2.4}],
+ notes:[{t:7,x:560,y:520,head:true,c:'b',lines:['each round: every arm gets one frame','the order rotates, so drift cancels out']}],
+ phases:[[0,'four algorithms, four proposals'],[2.5,'duplicates merge into candidate arms'],[5,'arms are probed in rotating order'],[9,'statistics decide, feasibility can veto']]},
+{k:'Gates',kind:'chain',title:'A swap must pass every gate',cap:'The decision layer swaps only if the path is feasible, the confidence score is above 0.70, the corrected p-value is below 0.05 and the dwell timer has expired. Failed attempts change nothing, so noise cannot make traffic flap.',
+ y:290,items:[{label:'Feasible',sub:'loss ≤ 3%\nRTT ≤ 150 ms'},{label:'Confidence',sub:'C > 0.70'},{label:'Significant',sub:'Holm p < 0.05'},{label:'Dwell timer',sub:'30 s since last swap'}],
+ failLabels:['too lossy','C ≤ 0.70','p ≥ 0.05','still cooling down'],attempts:[1,3,-1],result:'swap traffic with make-before-break OpenFlow flow-mods',lines:['illustrative sequence of three tournaments'],
+ phases:[[0,'the same checks run after every tournament']]},
+{k:'Swap',kind:'topo',title:'The swap, on the Mininet testbed',dur:12,cap:'The lowest-delay path is only 10 Mb/s wide. A 14 Mb/s UDP stream congests it, the tournament proves the 100 Mb/s path is better, and traffic moves. The meters use the measured results of the congestion scenario.',
+ nodes:[{id:'h1',x:120,y:360,label:'h1',shape:'sw'},{id:'s1',x:310,y:360,label:'s1',shape:'sw'},{id:'s2',x:620,y:230,label:'s2',shape:'sw'},{id:'s3',x:620,y:360,label:'s3',shape:'sw'},{id:'s4',x:620,y:490,label:'s4',shape:'sw'},{id:'s6',x:930,y:360,label:'s6',shape:'sw'},{id:'h2',x:1120,y:360,label:'h2',shape:'sw'}],
+ links:[{a:'h1',b:'s1'},{a:'s1',b:'s2',label:'10 Mb/s · 2 ms',dy:-10},{a:'s2',b:'s6',label:'10 Mb/s · 2 ms',dy:-10},{a:'s1',b:'s3',label:'100 Mb/s · 5 ms',dy:12},{a:'s3',b:'s6',label:'100 Mb/s · 5 ms',dy:12},{a:'s1',b:'s4',label:'100 Mb/s · 7 ms',dy:-6},{a:'s4',b:'s6',label:'100 Mb/s · 7 ms',dy:-6},{a:'s6',b:'h2'}],
+ streams:[{path:['h1','s1','s2','s6','h2'],t0:1,t1:6.6,c:'r',dens:16,loss:.3},{path:['h1','s1','s3','s6','h2'],t0:6.6,t1:99,c:'g',dens:12}],
+ meters:[{x:60,y:575,label:'UDP packet loss',unit:'%',warn:5,keys:[[0,0],[1,0],[2.5,30.13],[6.6,30.13],[7.6,0]]},{x:380,y:575,label:'TCP round-trip time',unit:'ms',d:1,warn:60,keys:[[0,22.7],[1,22.7],[2.5,84.5],[6.6,84.5],[7.6,22.7]]}],
+ events:[{t:1,until:6.4,x:640,y:150,text:'14 Mb/s of UDP over a 10 Mb/s link: congested',c:'r',align:'center'},{t:6.8,x:640,y:150,text:'tournament proved a better path: moved to 100 Mb/s',c:'g',align:'center'}],
+ notes:[{t:8,x:880,y:545,head:true,c:'d',lines:['measured at the receiver','results/congestion/report.md']}],
+ phases:[[0,'Dijkstra picked the 4 ms path, only 10 Mb/s wide'],[1,'a UDP flood congests it'],[6.6,'the engine moves the traffic']]},
+{k:'Results',kind:'compare',title:'What the swap bought',dur:9,cap:'Congestion scenario on the testbed, measured at the receiver before and after the swap. Before every swap the engine also ran its ANOVA on the probe data.',
+ items:[{label:'UDP packet loss',sub:'congestion scenario',before:30.13,after:0,unit:'%',d:2},{label:'TCP round-trip time',sub:'congestion scenario',before:84.5,after:22.7,unit:'ms',d:1},{label:'UDP throughput',sub:'congestion scenario',before:9.81,after:14.0,unit:'Mb/s',d:2}],
+ foot:'ANOVA before switching: F(1,9) = 20009.9, p = 2.24e-16   ·   source: results/congestion/report.md'}
+]};
+
+</script>
+<script>
+(function(){
+'use strict';
+const W=1280,H=720;
+const TH=CFG.theme||{a:'#46d0ff',b:'#ffb347'};
+const C={bg:'#0a1020',panel:'#101a31',panel2:'#16213f',line:'#2a3b68',ink:'#e8eefc',dim:'#9db0d8',cyan:TH.a,amber:TH.b,green:'#5be3a1',red:'#ff6f7d',violet:'#a58bff'};
+document.documentElement.style.setProperty('--cyan',TH.a);document.documentElement.style.setProperty('--amber',TH.b);
+document.title=CFG.name+' pipeline';
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const seg=(t,a,b)=>clamp((t-a)/(b-a));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const eio=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const eo=t=>1-Math.pow(1-t,3);
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');let scale=1;
+function resize(){const r=cv.getBoundingClientRect();const dpr=Math.min(window.devicePixelRatio||1,2);cv.width=Math.max(320,Math.round(r.width*dpr));cv.height=Math.round(cv.width*9/16);scale=cv.width/W;draw();}
+function colOf(k,d){return({a:C.cyan,b:C.amber,g:C.green,r:C.red,v:C.violet,d:C.dim})[k]||d;}
+const MONO='"IBM Plex Mono",ui-monospace,Consolas,monospace',SANS='"IBM Plex Sans",system-ui,sans-serif';
+function T(s,x,y,o){o=o||{};const a=o.a===undefined?1:o.a;if(a<=0)return;ctx.save();ctx.globalAlpha*=a;ctx.fillStyle=o.color||C.ink;ctx.font=(o.w||400)+' '+(o.size||16)+'px '+(o.font==='mono'?MONO:SANS);ctx.textAlign=o.align||'left';ctx.textBaseline='alphabetic';ctx.fillText(s,x,y);ctx.restore();}
+function rr(x,y,w,h,r,fill,stroke,lw){ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||1;ctx.stroke();}}
+function circ(x,y,r,fill,stroke,lw){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||1;ctx.stroke();}}
+function bz(p,u){const m=1-u;return[m*m*m*p[0]+3*m*m*u*p[2]+3*m*u*u*p[4]+u*u*u*p[6],m*m*m*p[1]+3*m*m*u*p[3]+3*m*u*u*p[5]+u*u*u*p[7]];}
+function strokeBz(p,u0,u1,col,lw,dash){if(u1<=u0)return;ctx.save();ctx.beginPath();for(let i=0;i<=40;i++){const q=bz(p,lerp(u0,u1,i/40));i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);}ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.lineCap='round';if(dash)ctx.setLineDash(dash);ctx.stroke();ctx.restore();}
+function arrowHead(x,y,ang,col,a){ctx.save();ctx.globalAlpha*=a;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-11*Math.cos(ang-.45),y-11*Math.sin(ang-.45));ctx.lineTo(x-11*Math.cos(ang+.45),y-11*Math.sin(ang+.45));ctx.closePath();ctx.fillStyle=col;ctx.fill();ctx.restore();}
+function phase(t,list){if(!list)return;let cur=null;for(const it of list)if(t>=it[0])cur=it;if(!cur)return;circ(62,679,4,C.amber);T(cur[1],76,684,{size:15,font:'mono',color:C.amber});}
+function badge(x,y,s,col,a){const w=s.length*7.2+14;ctx.save();ctx.globalAlpha*=a===undefined?1:a;rr(x,y-14,w,20,10,col);ctx.restore();T(s,x+7,y,{size:12,font:'mono',color:'#06101f',w:500,a:a});return w;}
+
+/* ---------- nodes and edges ---------- */
+function prep(sc){if(sc._p)return;sc._p=1;(sc.nodes||[]).forEach(n=>{
+  const subs=n.sub?n.sub.split('\n'):[];const ll=n.label.length*9.2+34,sl=subs.reduce((m,s)=>Math.max(m,s.length*7+30),0);
+  n.w=Math.max(n.w||0,ll,sl,n.shape==='sw'?56:120);n.h=Math.max(n.h||0,(n.shape==='db'?64:50)+subs.length*17);
+  if(n.shape==='sw'){n.w=n.h=60;}
+  if(n.shape==='gate'){n.w=Math.max(n.w,n.label.length*9.2+80);n.h=Math.max(n.h,92);}});
+  const by={};(sc.nodes||[]).forEach(n=>by[n.id]=n);sc._by=by;
+  (sc.edges||[]).forEach((e,i)=>{const a=by[e.a],b=by[e.b];if(!a||!b)return;
+    let pa=e.pa,pb=e.pb;const dx=b.x-a.x,dy=b.y-a.y;
+    if(!pa||!pb){if(Math.abs(dx)>=Math.abs(dy)*.7){pa=dx>=0?'r':'l';pb=dx>=0?'l':'r';}else{pa=dy>=0?'b':'t';pb=dy>=0?'t':'b';}}
+    const P=(n,p)=>({r:[n.x+n.w/2,n.y],l:[n.x-n.w/2,n.y],t:[n.x,n.y-n.h/2],b:[n.x,n.y+n.h/2]})[p];
+    const N={r:[1,0],l:[-1,0],t:[0,-1],b:[0,1]};
+    const p0=P(a,pa),p1=P(b,pb),d=Math.hypot(p1[0]-p0[0],p1[1]-p0[1]),k=e.k||clamp(d*.4,40,170);
+    e._P=[p0[0],p0[1],p0[0]+N[pa][0]*k,p0[1]+N[pa][1]*k,p1[0]+N[pb][0]*k,p1[1]+N[pb][1]*k,p1[0],p1[1]];
+    e._i=i;e._pb=pb;});
+}
+function drawNode(n,al,pulse){
+  const x=n.x-n.w/2,y=n.y-n.h/2,col=colOf(n.c,C.line),sh=n.shape||'box';
+  ctx.save();ctx.globalAlpha*=al;
+  if(pulse>0){ctx.shadowColor=colOf(n.c,C.cyan);ctx.shadowBlur=24*pulse;}
+  const stroke=pulse>0?colOf(n.c,C.cyan):col,lw=n.c?2:1.5;
+  if(sh==='db'){const ry=9;ctx.beginPath();ctx.moveTo(x,y+ry);ctx.lineTo(x,y+n.h-ry);ctx.ellipse(n.x,y+n.h-ry,n.w/2,ry,0,Math.PI,0,true);ctx.lineTo(x+n.w,y+ry);ctx.ellipse(n.x,y+ry,n.w/2,ry,0,0,Math.PI,true);ctx.closePath();ctx.fillStyle=C.panel;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke();
+    ctx.beginPath();ctx.ellipse(n.x,y+ry,n.w/2,ry,0,0,Math.PI*2);ctx.strokeStyle=stroke;ctx.stroke();}
+  else if(sh==='gate'){ctx.beginPath();ctx.moveTo(n.x,y);ctx.lineTo(x+n.w,n.y);ctx.lineTo(n.x,y+n.h);ctx.lineTo(x,n.y);ctx.closePath();ctx.fillStyle=C.panel;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke();}
+  else if(sh==='sw'){circ(n.x,n.y,30,C.panel,stroke,lw);}
+  else if(sh==='user'){rr(x,y,n.w,n.h,n.h/2,C.panel,stroke,lw);}
+  else if(sh==='doc'){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+n.w-16,y);ctx.lineTo(x+n.w,y+16);ctx.lineTo(x+n.w,y+n.h);ctx.lineTo(x,y+n.h);ctx.closePath();ctx.fillStyle=C.panel;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke();}
+  else{ctx.save();if(n.shape==='ext')ctx.setLineDash([7,5]);rr(x,y,n.w,n.h,10,C.panel,stroke,lw);ctx.restore();}
+  ctx.restore();
+  const subs=n.sub?n.sub.split('\n'):[],total=18+subs.length*17,top=n.y-total/2;
+  if(sh==='sw'){T(n.label,n.x,n.y+5,{size:14,font:'mono',w:500,align:'center',a:al});}
+  else{T(n.label,n.x,top+14,{size:15,font:'mono',w:500,align:'center',a:al,color:n.c?colOf(n.c):C.ink});subs.forEach((s,i)=>T(s,n.x,top+34+i*17,{size:13,align:'center',color:C.dim,a:al}));}
+  if(n.tag){badge(x+n.w-8-n.tag.length*7.2-14,y+2,n.tag,C.amber,al);}
+}
+function drawEdges(sc,t){
+  const E=sc.edges||[],step=sc.step||.75,start=sc.start||1.6,per=sc.period||(E.length*step+1.6);
+  E.forEach((e,i)=>{if(!e._P)return;const s=start+(e.at!==undefined?e.at:i*step);
+    const du=eio(seg(t,s-.5,s));const col=colOf(e.c,C.cyan);
+    strokeBz(e._P,0,du,'#142249',10);strokeBz(e._P,0,du,e.dash?'#3a4f8a':'#2c4a8c',2,e.dash?[6,6]:null);
+    if(du>.99){const q=bz(e._P,1),q2=bz(e._P,.96);arrowHead(q[0],q[1],Math.atan2(q[1]-q2[1],q[0]-q2[0]),'#4a6bb8',1);}
+    if(e.label){const m=bz(e._P,.5);T(e.label,m[0],m[1]-10,{size:12,font:'mono',color:C.dim,align:'center',a:du});}
+    if(t<s)return;const v=(t-s)%per,tr=e.tr||.9;
+    if(v<tr){const u=v/tr,q=bz(e._P,u);const txt=e.pk;ctx.save();
+      ctx.shadowColor=col;ctx.shadowBlur=10;const w=txt?Math.max(26,txt.length*7+12):20;rr(q[0]-w/2,q[1]-7,w,14,4,col);ctx.restore();
+      if(txt)T(txt,q[0],q[1]+4,{size:10.5,font:'mono',align:'center',color:'#06101f',w:500});}
+  });
+}
+function pulseOf(sc,n,t){
+  const E=sc.edges||[],step=sc.step||.75,start=sc.start||1.6,per=sc.period||(E.length*step+1.6);let p=0;
+  E.forEach((e,i)=>{if(!e._P)return;const s=start+(e.at!==undefined?e.at:i*step),tr=e.tr||.9;if(t<s)return;const v=(t-s)%per;
+    if(e.b===n.id&&v>=tr)p=Math.max(p,1-seg(v-tr,0,.7));
+    if(e.a===n.id&&v<.5)p=Math.max(p,1-seg(v,0,.5));});
+  return p;}
+function drawNotes(sc,t){(sc.notes||[]).forEach(n=>{const a=eo(seg(t,n.t,n.t+.5));if(a<=0)return;const ls=n.lines,w=n.w||Math.max.apply(null,ls.map(l=>l.length*7.9))+36,h=ls.length*20+20,col=colOf(n.c,C.line);
+  ctx.save();ctx.globalAlpha*=a;rr(n.x,n.y,w,h,8,'rgba(16,26,49,.92)',col,n.c?1.5:1);ctx.restore();
+  ls.forEach((l,i)=>T(l,n.x+16,n.y+26+i*20,{size:13,font:'mono',color:i===0&&n.head?colOf(n.c,C.amber):C.ink,a:a,w:i===0&&n.head?500:400}));});}
+function drawGroups(sc,t){(sc.groups||[]).forEach(g=>{const a=eo(seg(t,0,.8));ctx.save();ctx.globalAlpha*=a*.9;ctx.setLineDash([8,6]);rr(g.x,g.y,g.w,g.h,14,'rgba(255,255,255,.02)','#2f4378',1.5);ctx.restore();T(g.label,g.x+16,g.y+22,{size:12.5,font:'mono',color:C.dim,a:a});});}
+function sFlow(sc,t){prep(sc);drawGroups(sc,t);drawEdges(sc,t);
+  (sc.nodes||[]).forEach((n,i)=>drawNode(n,eo(seg(t,.2+i*.12,.7+i*.12)),pulseOf(sc,n,t)));drawNotes(sc,t);}
+
+/* ---------- other scene kinds ---------- */
+function sTitle(sc,t){
+  T(sc.kicker||'',W/2,236,{size:20,font:'mono',color:C.cyan,align:'center',a:eo(seg(t,.1,.7))});
+  T(sc.l1,W/2,326,{size:66,w:600,align:'center',a:eo(seg(t,.2,.9))});
+  if(sc.l2)T(sc.l2,W/2,402,{size:66,w:600,align:'center',color:C.amber,a:eo(seg(t,.4,1.1))});
+  T(sc.sub||'',W/2,458,{size:21,color:C.dim,align:'center',a:eo(seg(t,.8,1.4))});
+  const P=sc.pills||[];if(P.length){const pw=Math.max(116,Math.max.apply(null,P.map(s=>s.length*10+36))),gp=30,x0=(W-(P.length*pw+(P.length-1)*gp))/2;
+    P.forEach((s,i)=>{const a=eo(seg(t,1.2+i*.2,1.6+i*.2)),x=x0+i*(pw+gp);ctx.save();ctx.globalAlpha*=a;rr(x,520,pw,44,22,C.panel,C.line,1.5);ctx.restore();
+      T(s,x+pw/2,548,{size:16,font:'mono',align:'center',a:a,color:i===P.length-1?C.amber:C.ink});
+      if(i<P.length-1){ctx.save();ctx.globalAlpha*=a;ctx.strokeStyle=C.line;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x+pw+6,542);ctx.lineTo(x+pw+gp-6,542);ctx.stroke();ctx.restore();}});}
+  if(sc.badge)badge(W/2-sc.badge.length*3.6-7,610,sc.badge,C.amber,eo(seg(t,1.6,2.2)));
+}
+function chainPlan(sc){if(sc._plan)return sc._plan;const n=sc.items.length;let ta=1.6;const plan=[];
+  sc.attempts.forEach(a=>{let fail=-1,ok=-1;if(typeof a==='number'){if(a>=0)fail=a;else ok=n-1;}else ok=a.ok;const last=fail>=0?fail:ok,steps=last+1,dur=steps*.8+.8;plan.push({fail:fail,ok:ok,ta:ta,steps:steps});ta+=dur;});
+  sc._plan=plan;sc._end=ta;return plan;}
+function chainDur(sc){chainPlan(sc);return sc._end+2.2;}
+function sChain(sc,t){
+  const items=sc.items,n=items.length,w=Math.min(200,(1160-(n-1)*34)/n),gap=n>1?(1160-n*w)/(n-1):0,x0=60,y=sc.y||290,h=sc.ih||104,plan=chainPlan(sc),fb=sc.mode==='fallback';
+  const cx=i=>x0+i*(w+gap)+w/2;
+  const failT=items.map(()=>1e9),okT=items.map(()=>1e9);let doneT=-1;
+  plan.forEach(A=>{if(A.fail>=0)failT[A.fail]=Math.min(failT[A.fail],A.ta+.35+A.fail*.8+.25);
+    else{if(fb)okT[A.ok]=A.ta+.35+A.ok*.8+.3;else for(let i=0;i<=A.ok;i++)okT[i]=Math.min(okT[i],A.ta+.35+i*.8+.3);doneT=A.ta+.35+A.ok*.8+.3;}});
+  items.forEach((it,i)=>{const a=eo(seg(t,.2+i*.15,.7+i*.15)),x=cx(i)-w/2,ok=t>=okT[i],nf=t>=failT[i];
+    const bc=ok?C.green:(nf?C.red:C.line);
+    ctx.save();ctx.globalAlpha*=a;rr(x,y,w,h,10,C.panel,bc,ok||nf?2.5:1.5);ctx.restore();
+    T(it.label,cx(i),y+34,{size:14,font:'mono',w:500,align:'center',a:a});
+    (it.sub||'').split('\n').forEach((s,k)=>T(s,cx(i),y+56+k*17,{size:12.5,color:C.dim,align:'center',a:a}));
+    if(nf&&!ok)T('✕ '+((sc.failLabels&&sc.failLabels[i])||'fails'),cx(i),y+h+26,{size:14,font:'mono',color:C.red,align:'center',a:seg(t,failT[i],failT[i]+.3)});
+    if(ok)T('✓',cx(i),y+h+26,{size:18,font:'mono',color:C.green,align:'center',a:seg(t,okT[i],okT[i]+.3)});
+    if(i<n-1){ctx.save();ctx.globalAlpha*=a;ctx.strokeStyle=C.line;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x+w+4,y+h/2);ctx.lineTo(cx(i+1)-w/2-4,y+h/2);ctx.stroke();ctx.restore();}});
+  plan.forEach(A=>{if(t<A.ta)return;const lt=t-A.ta,last=A.steps-1;let px,py=y-22,al=1;
+    if(lt<.35)px=lerp(x0-50,cx(0),eo(lt/.35));
+    else{const tt=(lt-.35)/.8,k=Math.min(Math.floor(tt),last),fr=tt-k;px=k>=last?cx(last):lerp(cx(k),cx(k+1),eio(clamp(fr)));
+      if(A.fail>=0&&tt>=A.fail+.3){const d=(lt-.35-A.fail*.8-.25)/.5;py+=Math.max(0,d)*Math.max(0,d)*70;al=1-seg(d,0,1.1);}
+      if(A.ok>=0&&tt>=A.ok+.5)al=1-seg(tt-A.ok,.5,1);}
+    if(al<=0)return;const bad=A.fail>=0;ctx.save();ctx.globalAlpha*=al;ctx.shadowColor=bad?C.red:C.amber;ctx.shadowBlur=12;rr(px-12,py-7,24,14,4,bad?C.red:C.amber);ctx.restore();});
+  if(doneT>0&&sc.result)T(sc.result,W/2,y+h+96,{size:20,w:600,align:'center',a:seg(t,doneT+.2,doneT+.8)});
+  (sc.lines||[]).forEach((l,i)=>T(l,W/2,y+h+132+i*24,{size:15,font:'mono',color:C.dim,align:'center',a:seg(t,doneT+.6,doneT+1.2)}));
+  drawNotes(sc,t);
+}
+function sCards(sc,t){
+  const it=sc.items,cols=sc.cols||3,w=(1160-(cols-1)*20)/cols,h=sc.ch||110,rows=Math.ceil(it.length/cols),y0=sc.y||150;
+  const act=t>1.4+it.length*.15?Math.floor((t-1.4-it.length*.15)/1.3)%it.length:-1;
+  it.forEach((c,i)=>{const a=eo(seg(t,.2+i*.15,.7+i*.15)),x=60+(i%cols)*(w+20),y=y0+Math.floor(i/cols)*(h+20),on=i===act,col=colOf(c.c,C.cyan);
+    ctx.save();ctx.globalAlpha*=a;if(on){ctx.shadowColor=col;ctx.shadowBlur=18;}rr(x,y,w,h,10,on?C.panel2:C.panel,on?col:C.line,on?2.5:1.5);ctx.restore();
+    T(c.h,x+16,y+30,{size:14.5,font:'mono',w:500,color:on?col:C.ink,a:a});
+    (c.b||'').split('\n').forEach((s,k)=>T(s,x+16,y+54+k*19,{size:13.5,color:C.dim,a:a}));
+    if(c.tag)badge(x+w-16-c.tag.length*7.2-14,y+h-10,c.tag,col,a);});
+  drawNotes(sc,t);
+}
+function sCompare(sc,t){
+  const it=sc.items,rowH=120,y0=150;
+  
+  it.forEach((m,i)=>{const a=eo(seg(t,.3+i*.5,.9+i*.5)),y=y0+i*rowH,g=eio(seg(t,1.2+i*.5,3+i*.5)),mx=Math.max(m.before,m.after)*1.15;
+    T(m.label,60,y+30,{size:18,w:600,a:a});T(m.sub||'',60,y+54,{size:13,color:C.dim,a:a});T('before',456,y+27,{size:12,font:'mono',color:C.red,align:'right',a:a});T('after',456,y+69,{size:12,font:'mono',color:C.green,align:'right',a:a});
+    ctx.save();ctx.globalAlpha*=a;rr(470,y+8,520,26,6,'#142249');rr(470,y+50,520,26,6,'#142249');
+    rr(470,y+8,Math.max(2,520*m.before/mx*g),26,6,C.red);rr(470,y+50,Math.max(2,520*m.after/mx*g),26,6,C.green);ctx.restore();
+    T((m.before*g).toFixed(m.d||0)+' '+m.unit,1000,y+28,{size:16,font:'mono',color:C.red,a:a});T((m.after*g).toFixed(m.d||0)+' '+m.unit,1000,y+70,{size:16,font:'mono',color:C.green,a:a});});
+  if(sc.foot)T(sc.foot,60,y0+it.length*rowH+24,{size:14,font:'mono',color:C.dim,a:seg(t,3.2,3.8)});
+  drawNotes(sc,t);
+}
+function meterVal(m,t){const k=m.keys;if(t<=k[0][0])return k[0][1];for(let i=1;i<k.length;i++)if(t<=k[i][0])return lerp(k[i-1][1],k[i][1],eio(seg(t,k[i-1][0],k[i][0])));return k[k.length-1][1];}
+function sTopo(sc,t){
+  prep(sc);const by=sc._by;
+  (sc.links||[]).forEach(l=>{const a=by[l.a],b=by[l.b];let col='#2c4a8c',lw=4;
+    (sc.streams||[]).forEach(s=>{if(t<s.t0||t>=s.t1)return;for(let i=0;i<s.path.length-1;i++)if((s.path[i]===l.a&&s.path[i+1]===l.b)||(s.path[i]===l.b&&s.path[i+1]===l.a)){col=colOf(s.c,C.cyan);lw=7;}});
+    ctx.save();ctx.strokeStyle='#142249';ctx.lineWidth=10;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.strokeStyle=col;ctx.lineWidth=lw>4?5:2;ctx.stroke();ctx.restore();
+    if(l.label)T(l.label,(a.x+b.x)/2,(a.y+b.y)/2-(l.dy||14),{size:12,font:'mono',color:C.dim,align:'center'});});
+  (sc.streams||[]).forEach(s=>{if(t<s.t0||t>=s.t1)return;const pts=s.path.map(id=>by[id]),segs=[];let tot=0;
+    for(let i=0;i<pts.length-1;i++){const d=Math.hypot(pts[i+1].x-pts[i].x,pts[i+1].y-pts[i].y);segs.push(d);tot+=d;}
+    const dens=s.dens||10,sp=s.speed||.35;
+    for(let k=0;k<dens;k++){let u=((t*sp+k/dens)%1)*tot,i=0;while(i<segs.length-1&&u>segs[i]){u-=segs[i];i++;}const f=u/segs[i],x=lerp(pts[i].x,pts[i+1].x,f),y=lerp(pts[i].y,pts[i+1].y,f);
+      const drop=s.loss&&((k*7919)%100)<s.loss*100&&f>.5;if(drop)continue;
+      ctx.save();ctx.shadowColor=colOf(s.c,C.cyan);ctx.shadowBlur=8;rr(x-8,y-4,16,8,3,colOf(s.c,C.cyan));ctx.restore();}});
+  (sc.nodes||[]).forEach((n,i)=>drawNode(n,eo(seg(t,.2+i*.08,.6+i*.08)),0));
+  (sc.meters||[]).forEach(m=>{const v=meterVal(m,t);T(m.label,m.x,m.y,{size:13,font:'mono',color:C.dim});T(v.toFixed(m.d===undefined?1:m.d)+' '+m.unit,m.x,m.y+40,{size:34,w:600,font:'mono',color:colOf(v>(m.warn||1e9)?'r':(m.good||'g'))});});
+  (sc.events||[]).forEach(e=>{const a=seg(t,e.t,e.t+.5)*(e.until?1-seg(t,e.until,e.until+.4):1);T(e.text,e.x,e.y,{size:e.size||16,font:'mono',color:colOf(e.c,C.amber),align:e.align||'left',a:a,w:500});});
+  drawNotes(sc,t);
+}
+const KINDS={title:sTitle,flow:sFlow,chain:sChain,cards:sCards,compare:sCompare,topo:sTopo};
+
+/* ---------- timeline ---------- */
+const SCENES=CFG.scenes;let acc=0;
+SCENES.forEach(s=>{if(!s.dur)s.dur=s.kind==='chain'?chainDur(s):(s.kind==='cards'?(s.items.length>4?12:9):10);s.t0=acc;acc+=s.dur;});const D=acc;
+let Tm=0,playing=true,last=0,curScene=-1;
+const bgc=document.createElement('canvas');bgc.width=W;bgc.height=H;
+(function(){const c=bgc.getContext('2d');c.fillStyle=C.bg;c.fillRect(0,0,W,H);c.fillStyle='rgba(120,150,220,.16)';for(let x=40;x<W;x+=40)for(let y=40;y<H;y+=40)c.fillRect(x-1,y-1,2,2);
+  const g=c.createRadialGradient(W/2,H/2,H*.3,W/2,H/2,H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.45)');c.fillStyle=g;c.fillRect(0,0,W,H);})();
+function sceneAt(tm){const i=SCENES.findIndex(s=>tm<s.t0+s.dur);return i<0?SCENES.length-1:i;}
+function draw(){
+  ctx.setTransform(scale,0,0,scale,0,0);ctx.globalAlpha=1;ctx.drawImage(bgc,0,0,W,H);
+  const i=sceneAt(Tm),s=SCENES[i],t=Tm-s.t0;let fade=1;
+  if(i>0)fade=Math.min(fade,seg(t,0,.25));if(i<SCENES.length-1)fade=Math.min(fade,seg(s.dur-t,0,.25));
+  ctx.save();ctx.globalAlpha=fade;
+  if(s.kind!=='title'){T('STEP '+i+' / '+(SCENES.length-1),56,50,{size:13,font:'mono',color:C.cyan});T(s.title,56,86,{size:30,w:600});}
+  KINDS[s.kind](s,t);phase(t,s.phases);ctx.restore();
+  if(i!==curScene){curScene=i;uiScene();}
+}
+const $=id=>document.getElementById(id);
+const cap=$('cap'),scrub=$('scrub'),timeEl=$('time'),playBtn=$('play'),chips=$('chips');
+const fmt=x=>Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0');
+const mq=window.matchMedia('(prefers-reduced-motion: reduce)');const reduce=mq.matches;
+SCENES.forEach((s,i)=>{const b=document.createElement('button');b.type='button';b.innerHTML='<span>'+(i?i:'·')+'</span>'+s.k;b.addEventListener('click',()=>{Tm=s.t0+(i===0?0:.05);if(reduce)Tm=s.t0+s.dur-.3;draw();sync();});chips.appendChild(b);});
+function uiScene(){const s=SCENES[curScene];cap.innerHTML='';const b=document.createElement('b');b.textContent=curScene?('Step '+curScene):'Intro';cap.appendChild(b);cap.appendChild(document.createTextNode(s.cap));
+  [].forEach.call(chips.children,(c,i)=>c.setAttribute('aria-current',i===curScene?'true':'false'));}
+function sync(){scrub.value=Math.round(Tm/D*1000);timeEl.textContent=fmt(Tm)+' / '+fmt(D);playBtn.textContent=playing?'Pause':(Tm>=D-.05?'Replay':'Play');
+  try{window.claude&&window.claude.hot&&window.claude.hot.snapshot(()=>({t:Tm,p:playing}));}catch(e){}}
+playBtn.addEventListener('click',()=>{if(!playing&&Tm>=D-.05)Tm=0;playing=!playing;last=performance.now();sync();});
+$('restart').addEventListener('click',()=>{Tm=0;playing=true;last=performance.now();draw();sync();});
+scrub.addEventListener('input',()=>{Tm=scrub.value/1000*D;draw();sync();});
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body){e.preventDefault();playBtn.click();}});
+function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;if(playing){Tm+=dt;if(Tm>=D){Tm=D-.001;playing=false;}draw();sync();}requestAnimationFrame(frame);}
+function start(d){if(d&&typeof d.t==='number'){Tm=clamp(d.t,0,D-.001);playing=!!d.p;}else if(reduce){playing=false;Tm=SCENES[1].t0+SCENES[1].dur-.4;}
+  resize();sync();last=performance.now();requestAnimationFrame(frame);}
+window.addEventListener('resize',resize);if(window.ResizeObserver)new ResizeObserver(resize).observe(cv);
+if(document.fonts&&document.fonts.load)Promise.all([document.fonts.load('600 20px "IBM Plex Sans"'),document.fonts.load('400 14px "IBM Plex Sans"'),document.fonts.load('500 14px "IBM Plex Mono"')]).then(()=>draw()).catch(()=>{});
+window.__scenes=SCENES.map(s=>[s.t0,s.dur]);window.__setT=function(x){Tm=x;playing=false;draw();sync();};
+const hot=window.claude&&window.claude.hot;if(hot&&hot.ready)hot.ready(start);else start((hot&&hot.data)||{});
+})();
+</script>
+</body>
+</html>
