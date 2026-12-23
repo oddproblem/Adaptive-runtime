@@ -5,19 +5,26 @@ Drives the dashboard API exactly like the browser buttons do and records what
 the API returned. Writes results/<run>/selftest.json and prints a summary.
 
     python3 dashboard/selftest.py [run_name]
+
+Without root or Mininet, check the server, the pages and the recorded runs only:
+
+    python3 dashboard/selftest.py --recorded
 """
 import json
 import os
+import re
+import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENGINE = os.path.dirname(HERE)
 RESULTS = os.path.join(os.path.dirname(ENGINE), "results")
 DASH = "http://127.0.0.1:8090"
-RUN = sys.argv[1] if len(sys.argv) > 1 else "interactive_selftest"
+RUN = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else "interactive_selftest"
 
 
 def get(p):
@@ -109,5 +116,83 @@ def main():
     print(json.dumps(log["checks"], indent=2))
 
 
+def fetch(url, data=None, headers=None):
+    """(status, content type, body) without raising on an HTTP error."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers or {}), timeout=10) as r:
+            return r.status, r.headers.get("Content-Type", ""), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("Content-Type", ""), e.read()
+
+
+def recorded():
+    """Checks that need no testbed: a private server on a free port, read-only requests."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    base, failed = f"http://127.0.0.1:{port}", []
+
+    def check(name, ok):
+        print(("ok    " if ok else "FAIL  ") + name)
+        if not ok:
+            failed.append(name)
+
+    srv = subprocess.Popen([sys.executable, os.path.join(HERE, "server.py"), "--port", str(port)],
+                           stdout=subprocess.DEVNULL)
+    try:
+        for _ in range(50):
+            try:
+                fetch(base + "/api/token")
+                break
+            except OSError:
+                time.sleep(0.1)
+        for page in ("/", "/live"):
+            code, ctype, body = fetch(base + page)
+            html = body.decode()
+            check(f"{page} is served as HTML", code == 200 and ctype.startswith("text/html"))
+            check(f"{page} loads nothing from another host", not re.search(r"""(?:src|href)=["'](?:https?:)?//""", html))
+            assets = re.findall(r"""(?:src|href)=["'](/assets/[^"']+)""", html)
+            check(f"{page} finds its {len(assets)} assets", bool(assets) and all(fetch(base + a)[0] == 200 for a in assets))
+        code, _, css = fetch(base + "/assets/common.css")
+        fonts = re.findall(r"url\((/assets/[^)]+)\)", css.decode())
+        check("the stylesheet's font is served", bool(fonts) and all(fetch(base + f)[:2] == (200, "font/woff2") for f in fonts))
+        check("other files are not served", all(fetch(base + p)[0] == 404 for p in (
+            "/assets/../server.py", "/assets/%2e%2e/server.py", "/assets/", "/server.py", "/api/run/..")))
+
+        runs = json.loads(fetch(base + "/api/runs")[2])
+        check("recorded runs are listed", {"congestion", "loss"} <= {r["name"] for r in runs})
+        for name in ("congestion", "loss"):
+            d = json.loads(fetch(f"{base}/api/run/{name}")[2])
+            check(f"{name}: is a recording, with every field the page reads", d["live"] is False and all(
+                d[k] for k in ("meta", "topology", "report", "timeline", "tournaments", "status")))
+            swap = next(t for t in d["tournaments"] if "swap" in t)
+            end = swap["t"] + swap["duration_s"]
+            check(f"{name}: the move time agrees with the report", abs(end - d["report"]["swaps"][0]["t_engine"]) < 0.5)
+            path_at = [e["path"] for e in d["timeline"] if e["engine_t"] > end + 3]
+            check(f"{name}: the timeline follows the new path after the move", all(p == swap["swap"]["path"] for p in path_at))
+            t0, after = d["meta"]["engine_start"], d["report"]["user_traffic"]["udp_h1_h2_after_swap"]["loss_pct"]
+            rows = [x["lost_pct"] for x in d["report"]["udp_intervals"] if x["t"] - t0 > end + 2]
+            check(f"{name}: the average loss after the move matches the per-second data",
+                  abs(sum(rows) / len(rows) - after["mean"]) < 0.05)
+            live = json.loads(fetch(f"{base}/api/live/{name}?since=1")[2])
+            check(f"{name}: ?since=1 skips the first tournament", len(live["tournaments"]) == len(d["tournaments"]) - 1)
+
+        token = json.loads(fetch(base + "/api/token")[2])["token"]
+        js, url, body = {"Content-Type": "application/json"}, base + "/api/control/congestion", b'{"action": "stop"}'
+        check("a control request without the token is refused", fetch(url, body, js)[0] == 403)
+        check("a control request from another origin is refused", fetch(url, body, {
+            **js, "X-ARE-Token": token, "Origin": "http://example.com"})[0] == 403)
+        check("a request for another host name is refused", fetch(base + "/", headers={"Host": "example.com"})[0] == 403)
+        code, _, reply = fetch(url, body, {**js, "X-ARE-Token": token})
+        check("a recording cannot be controlled", code == 400 and b"not live" in reply)
+    finally:
+        srv.terminate()
+        srv.wait()
+    print(f"{len(failed)} failed" if failed else "all passed")
+    return 1 if failed else 0
+
+
 if __name__ == "__main__":
+    if "--recorded" in sys.argv[1:]:
+        sys.exit(recorded())
     main()
